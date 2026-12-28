@@ -24,23 +24,28 @@ export async function setupAdminAction(_input: unknown): Promise<ActionResult> {
   }
 }
 
-export async function signInAction(input: unknown): Promise<ActionResult> {
+export type SignInState = {
+  error: string | null
+}
+
+export async function signInAction(
+  _previousState: SignInState,
+  formData: FormData
+): Promise<SignInState> {
   const ip = await clientIp()
 
   const ipLimit = checkRateLimit(`signin-ip:${ip}`, 40, 15 * 60 * 1000)
   if (!ipLimit.allowed) {
-    return {
-      ok: false,
-      error: 'Too many attempts. Please wait a few minutes and try again.',
-    }
+    return { error: 'Too many attempts. Please wait a few minutes and try again.' }
   }
 
-  const parsed = signInSchema.safeParse(input)
+  const parsed = signInSchema.safeParse({
+    email: formData.get('email'),
+    password: formData.get('password'),
+  })
+
   if (!parsed.success) {
-    return {
-      ok: false,
-      error: 'Enter your email address and password to continue.',
-    }
+    return { error: 'Enter your email address and password to continue.' }
   }
 
   const email = normalizeEmail(parsed.data.email)
@@ -49,12 +54,13 @@ export async function signInAction(input: unknown): Promise<ActionResult> {
   if (!accountLimit.allowed) {
     const minutes = Math.ceil(accountLimit.retryAfterSeconds / 60)
     return {
-      ok: false,
       error: `Too many sign-in attempts. Please try again in about ${minutes} minute${minutes === 1 ? '' : 's'}.`,
     }
   }
 
+  let authorized = false
   let stage = 'creating Supabase client'
+
   try {
     const supabase = await createClient()
     stage = 'authenticating with Supabase'
@@ -65,16 +71,11 @@ export async function signInAction(input: unknown): Promise<ActionResult> {
     })
 
     if (error || !data.user) {
-      return {
-        ok: false,
-        error: 'That email and password don’t match our records.',
-      }
+      return { error: 'That email and password don’t match our records.' }
     }
 
     stage = 'checking administrator authorization'
 
-    // Authentication alone is not enough: the user must also be an
-    // explicitly registered Everlight administrator.
     const { data: admin, error: adminError } = await supabase
       .from('admin_users')
       .select('id')
@@ -84,24 +85,28 @@ export async function signInAction(input: unknown): Promise<ActionResult> {
     if (adminError || !admin) {
       await supabase.auth.signOut()
       return {
-        ok: false,
         error: 'This account is not authorized to access the host studio.',
       }
     }
 
-    return { ok: true, message: 'Welcome back.' }
+    authorized = true
   } catch (error) {
     console.error('[Everlight sign-in diagnostic]', {
       stage,
       errorName: error instanceof Error ? error.name : 'Unknown',
-      errorMessage: error instanceof Error ? error.message : String(error),
+      errorMessage: error instanceof Error ? error.message : 'Unknown error',
     })
 
     return {
-      ok: false,
-      error: 'We couldn’t start your session. Please check the server terminal for the diagnostic error.',
+      error: 'We couldn’t start your session. Please check the server terminal.',
     }
   }
+
+  if (authorized) {
+    redirect('/studio')
+  }
+
+  return { error: 'Sign-in could not be completed.' }
 }
 
 export async function signOutAction(): Promise<never> {

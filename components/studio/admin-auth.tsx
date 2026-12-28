@@ -1,16 +1,15 @@
 'use client'
 
-import { useState } from 'react'
+import { useActionState, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, Lock, ShieldCheck } from 'lucide-react'
 
 import { BrandMark } from '@/components/brand-mark'
 import { AmbientField } from '@/components/celebration/ambient-field'
 import { FormError } from '@/components/studio/ui'
 import { TextField } from '@/components/studio/form-fields'
-import { setupAdminAction, signInAction } from '@/lib/actions/auth'
+import { signInAction, type SignInState } from '@/lib/actions/auth'
 
 export function AdminAuth({
   setupRequired,
@@ -21,35 +20,13 @@ export function AdminAuth({
   brandName: string
   familyName: string
 }) {
-  const router = useRouter()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [actionState, formAction, pending] = useActionState<SignInState, FormData>(signInAction, { error: null })
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (busy) return
-    setBusy(true)
-    setError(null)
-    try {
-      const result = setupRequired
-        ? await setupAdminAction({ email, password, confirm })
-        : await signInAction({ email, password })
-      if (!result.ok) {
-        setError(result.error)
-        setBusy(false)
-        return
-      }
-      router.replace('/studio')
-      router.refresh()
-    } catch {
-      setError('Something went wrong while signing you in. Please try again.')
-      setBusy(false)
-    }
-  }
+
 
   return (
     <div className="theme-studio min-h-screen bg-background text-foreground md:grid md:grid-cols-2 lg:grid-cols-[1.04fr_1fr]">
@@ -113,8 +90,8 @@ export function AdminAuth({
               : 'Sign in with your host account to keep shaping the celebration.'}
           </p>
 
-          <form onSubmit={handleSubmit} noValidate className="mt-7 space-y-4">
-            <FormError message={error} />
+          <form action={formAction} noValidate className="mt-7 space-y-4">
+            <FormError message={actionState.error} />
 
             <TextField
               label="Email address"
@@ -174,8 +151,8 @@ export function AdminAuth({
               />
             ) : null}
 
-            <button type="submit" className="btn-ink min-h-11 w-full" disabled={busy}>
-              {busy ? (
+            <button type="submit" className="btn-ink min-h-11 w-full" disabled={pending}>
+              {pending ? (
                 <>
                   <Loader2 className="size-4 animate-spin" aria-hidden />
                   {setupRequired ? 'Creating your studio…' : 'Signing in…'}

@@ -37,3 +37,4 @@ data/*.db-journal
 .env.*
 !.env.example
 /.vercel/
+migration-backup/
