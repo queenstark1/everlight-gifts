@@ -25,3 +25,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+
+# Local databases
+data/*.db
+data/*.db-shm
+data/*.db-wal
+
+# Private uploads
+uploads/
