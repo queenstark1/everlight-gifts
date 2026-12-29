@@ -499,9 +499,44 @@ export async function recordGiftResponse(giftId:string,visitorId:string,question
 type R={id:string;visitor_id:string;question_id:string;response:string;is_correct:boolean;created_at:string}
 
 export async function listGiftResponses(giftId:string,limit=200):Promise<GiftResponseRecord[]>{
-  const {data,error}=await db().from('experience_responses').select('*,experience_visitors(visitor_name),experience_questions(prompt)').eq('experience_id',giftId).order('created_at',{ascending:false}).limit(limit)
+  const {data,error}=await db()
+    .from('experience_responses')
+    .select('*')
+    .eq('experience_id',giftId)
+    .order('created_at',{ascending:false})
+    .limit(limit)
+
   if(error)throw error
-  return (data??[]).map((r:any)=>({id:r.id,visitorId:r.visitor_id,visitorName:r.experience_visitors?.visitor_name??'Guest',questionId:r.question_id,prompt:r.experience_questions?.prompt??'Removed question',response:r.response,isCorrect:bool(r.is_correct),createdAt:r.created_at}))
+
+  const rows=data??[]
+  const visitorIds=[...new Set(rows.map((r:any)=>r.visitor_id).filter(Boolean))]
+  const questionIds=[...new Set(rows.map((r:any)=>r.question_id).filter(Boolean))]
+
+  const [visitors,questions]=await Promise.all([
+    visitorIds.length
+      ? db().from('experience_visitors').select('visitor_id,visitor_name').eq('experience_id',giftId).in('visitor_id',visitorIds)
+      : Promise.resolve({data:[],error:null}),
+    questionIds.length
+      ? db().from('experience_questions').select('id,prompt').eq('experience_id',giftId).in('id',questionIds)
+      : Promise.resolve({data:[],error:null})
+  ])
+
+  if(visitors.error)throw visitors.error
+  if(questions.error)throw questions.error
+
+  const visitorNames=new Map((visitors.data??[]).map((v:any)=>[v.visitor_id,v.visitor_name]))
+  const prompts=new Map((questions.data??[]).map((q:any)=>[q.id,q.prompt]))
+
+  return rows.map((r:any)=>({
+    id:r.id,
+    visitorId:r.visitor_id,
+    visitorName:visitorNames.get(r.visitor_id)??'Guest',
+    questionId:r.question_id,
+    prompt:prompts.get(r.question_id)??'Removed question',
+    response:r.response,
+    isCorrect:bool(r.is_correct),
+    createdAt:r.created_at
+  }))
 }
 
 export async function listGiftWishes(giftId:string):Promise<Wish[]>{
