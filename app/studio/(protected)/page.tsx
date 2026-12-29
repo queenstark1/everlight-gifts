@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 
 import { EmptyState, PageHeader, SectionCard } from '@/components/studio/ui'
-import { getSettings, getStudioStats, listVisitors, listWishes } from '@/lib/db'
+import { getSettings, getStudioStats, listVisitors, listWishes } from '@/lib/supabase/site-store'
 import { formatDateTime } from '@/lib/format'
 import { initialsFor } from '@/lib/content'
 
@@ -21,11 +21,11 @@ export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = { title: 'Overview' }
 
-export default function StudioOverviewPage() {
-  const settings = getSettings()
-  const stats = getStudioStats()
-  const recentWishes = listWishes().slice(0, 4)
-  const recentGuests = listVisitors(4)
+export default async function StudioOverviewPage() {
+  const settings = await getSettings()
+  const stats = await getStudioStats()
+  const recentWishes = (await listWishes()).slice(0, 4)
+  const recentGuests = await listVisitors(4)
 
   const statCards = [
     {

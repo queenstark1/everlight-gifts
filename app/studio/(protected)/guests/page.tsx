@@ -3,16 +3,16 @@ import { Film, Mail, ShieldCheck, Sparkles, Users } from 'lucide-react'
 
 import { EmptyState, PageHeader } from '@/components/studio/ui'
 import { initialsFor } from '@/lib/content'
-import { getStudioStats, listVisitors } from '@/lib/db'
+import { getStudioStats, listVisitors } from '@/lib/supabase/site-store'
 import { formatDateTime } from '@/lib/format'
 
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = { title: 'Guests' }
 
-export default function StudioGuestsPage() {
-  const stats = getStudioStats()
-  const guests = listVisitors(200)
+export default async function StudioGuestsPage() {
+  const stats = await getStudioStats()
+  const guests = await listVisitors(200)
 
   const metrics = [
     { label: 'Guests welcomed', value: stats.guests, icon: Users },

@@ -20,7 +20,7 @@ export default async function ExperiencesPage({ searchParams }: { searchParams: 
   const occasion = typeof params.occasion === 'string' ? params.occasion.trim().slice(0, 60) : ''
   const q = typeof params.q === 'string' ? params.q.trim().slice(0, 80) : ''
 
-  const cards = listExperienceCards({ status, occasion: occasion || undefined, q })
+  const cards = await listExperienceCards({ status, occasion: occasion || undefined, q })
   const occasions = Array.from(new Set([...OCCASIONS.filter((value) => value !== 'Custom occasion'), ...cards.map((card) => card.occasion)])).sort()
 
   return (

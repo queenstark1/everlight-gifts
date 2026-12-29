@@ -1,11 +1,11 @@
 import { CardExperience } from '@/components/celebration/card-experience'
-import { getSettings, listWishes } from '@/lib/db'
+import { getSettings, listWishes } from '@/lib/supabase/site-store'
 
 export const dynamic = 'force-dynamic'
 
 export default async function CardPage() {
-  const settings = getSettings()
-  const approvedWishes = listWishes({ approvedOnly: true })
+  const settings = await getSettings()
+  const approvedWishes = await listWishes({ approvedOnly: true })
 
   return (
     <CardExperience

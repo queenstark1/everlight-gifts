@@ -1,13 +1,11 @@
 'use server'
 
-import { unlink } from 'node:fs/promises'
-import path from 'node:path'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { SESSION_EXPIRED, type ActionResult } from '@/lib/action-result'
 import { getAdminSession } from '@/lib/auth'
-import { UPLOAD_DIR, deleteWish, setWishApproved } from '@/lib/db'
+import { createAdminClient } from '@/lib/supabase/admin'
 import {
   GIFT_TEMPLATES,
   SECTION_DEFS,
@@ -102,9 +100,9 @@ function requireId(value: unknown, label = 'That record could not be found.'): s
   return parsed.data
 }
 
-function requireExperience(value: unknown) {
+async function requireExperience(value: unknown) {
   const id = requireId(value, 'That experience could not be found.')
-  const experience = getGiftExperience(id)
+  const experience = await getGiftExperience(id)
   if (!experience) throw new InputError('That experience no longer exists.')
   return experience
 }
@@ -153,7 +151,7 @@ export async function loadExperienceEditorAction(id: unknown): Promise<ActionRes
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   const parsed = idSchema.safeParse(id)
   if (!parsed.success) return { ok: false, error: 'That experience could not be found.' }
-  const detail = getAdminDetail(parsed.data)
+  const detail = await getAdminDetail(parsed.data)
   if (!detail) return { ok: false, error: 'That experience no longer exists.' }
   return { ok: true, data: detail }
 }
@@ -210,13 +208,13 @@ export async function createExperienceAction(formData: FormData): Promise<Action
     if (!parsed.success) return { ok: false, error: firstIssue(parsed.error, 'Please review the recipient details.') }
     const details = resolveDetails(parsed.data)
 
-    const experience = createGiftExperience({ ...details, template: parsed.data.template })
+    const experience = await createGiftExperience({ ...details, template: parsed.data.template })
 
     const cover = formData.get('cover')
     if (cover instanceof File && cover.size > 0) {
       const kind: MediaKind = 'image'
       const stored = await storeGiftUpload(cover, kind)
-      addGiftMedia({
+      await addGiftMedia({
         experienceId: experience.id,
         filename: stored.filename,
         kind: stored.kind,
@@ -238,10 +236,10 @@ export async function createExperienceAction(formData: FormData): Promise<Action
 export async function updateExperienceAction(id: unknown, input: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(id)
+    const experience = await requireExperience(id)
     const parsed = detailsSchema.safeParse(input)
     if (!parsed.success) return { ok: false, error: firstIssue(parsed.error, 'Please review the details.') }
-    updateGiftExperience(experience.id, resolveDetails(parsed.data))
+    await updateGiftExperience(experience.id, resolveDetails(parsed.data))
     refresh()
     return { ok: true, message: 'Experience details saved.' }
   } catch (error) {
@@ -254,11 +252,11 @@ const statusSchema = z.enum(['draft', 'published', 'archived'])
 export async function setExperienceStatusAction(id: unknown, status: unknown): Promise<ActionResult<{ status: ExperienceStatus }>> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(id)
+    const experience = await requireExperience(id)
     const parsed = statusSchema.safeParse(status)
     if (!parsed.success) throw new InputError('That status is not valid.')
     const next = parsed.data
-    const updated = setGiftStatus(experience.id, next)
+    const updated = await setGiftStatus(experience.id, next)
     if (!updated) throw new InputError('That experience no longer exists.')
     refresh()
     const message =
@@ -276,7 +274,7 @@ export async function setExperienceStatusAction(id: unknown, status: unknown): P
 export async function duplicateExperienceAction(id: unknown): Promise<ActionResult<{ id: string }>> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(id)
+    const experience = await requireExperience(id)
     const copy = await duplicateGiftExperience(experience.id)
     if (!copy) throw new InputError('That experience could not be duplicated.')
     refresh()
@@ -289,7 +287,7 @@ export async function duplicateExperienceAction(id: unknown): Promise<ActionResu
 export async function deleteExperienceAction(id: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(id)
+    const experience = await requireExperience(id)
     const removed = await deleteGiftExperience(experience.id)
     if (!removed) throw new InputError('That experience no longer exists.')
     refresh()
@@ -302,8 +300,8 @@ export async function deleteExperienceAction(id: unknown): Promise<ActionResult>
 export async function rotateExperienceLinkAction(id: unknown): Promise<ActionResult<{ slug: string }>> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(id)
-    const updated = rotateGiftSlug(experience.id)
+    const experience = await requireExperience(id)
+    const updated = await rotateGiftSlug(experience.id)
     if (!updated) throw new InputError('That experience no longer exists.')
     refresh()
     return { ok: true, message: 'A new private link was generated. The previous link no longer works.', data: { slug: updated.slug } }
@@ -315,16 +313,16 @@ export async function rotateExperienceLinkAction(id: unknown): Promise<ActionRes
 export async function setExperiencePinAction(id: unknown, pin: unknown): Promise<ActionResult<{ protected: boolean }>> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(id)
+    const experience = await requireExperience(id)
     if (pin === null || pin === '') {
-      setGiftPinHash(experience.id, null)
+      await setGiftPinHash(experience.id, null)
       refresh()
       return { ok: true, message: 'PIN protection removed.', data: { protected: false } }
     }
     if (typeof pin !== 'string') throw new InputError('Enter a 4 to 8 digit PIN.')
     const problem = validateGiftPin(pin.trim())
     if (problem) throw new InputError(problem)
-    setGiftPinHash(experience.id, hashGiftPin(pin.trim()))
+    await setGiftPinHash(experience.id, hashGiftPin(pin.trim()))
     refresh()
     return { ok: true, message: 'PIN protection is on. Visitors will enter the PIN before the gift opens.', data: { protected: true } }
   } catch (error) {
@@ -335,9 +333,9 @@ export async function setExperiencePinAction(id: unknown, pin: unknown): Promise
 export async function setExperienceCoverAction(id: unknown, mediaId: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(id)
+    const experience = await requireExperience(id)
     const next = mediaId === null || mediaId === '' ? null : requireId(mediaId, 'That photo could not be found.')
-    if (!setGiftCover(experience.id, next)) throw new InputError('Only a photo from this experience can be its cover.')
+    if (!await setGiftCover(experience.id, next)) throw new InputError('Only a photo from this experience can be its cover.')
     refresh()
     return { ok: true, message: next ? 'Cover photo updated.' : 'Cover photo cleared.' }
   } catch (error) {
@@ -355,13 +353,13 @@ export async function uploadExperienceMediaAction(
 ): Promise<ActionResult<{ item: GiftMediaRecord }>> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(experienceId)
+    const experience = await requireExperience(experienceId)
     const file = formData.get('file')
     if (!(file instanceof File)) throw new InputError('Choose a file to upload.')
     const hintRaw = formData.get('kind')
     const hint: MediaKind = hintRaw === 'video' || hintRaw === 'audio' ? hintRaw : 'image'
     const stored = await storeGiftUpload(file, hint)
-    const item = addGiftMedia({
+    const item = await addGiftMedia({
       experienceId: experience.id,
       filename: stored.filename,
       kind: stored.kind,
@@ -386,7 +384,7 @@ const mediaPatchSchema = z.object({
 export async function updateExperienceMediaAction(experienceId: unknown, mediaId: unknown, input: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(experienceId)
+    const experience = await requireExperience(experienceId)
     const id = requireId(mediaId, 'That file could not be found.')
     const parsed = mediaPatchSchema.safeParse(input)
     if (!parsed.success) return { ok: false, error: firstIssue(parsed.error, 'Please review the caption.') }
@@ -402,16 +400,15 @@ export async function updateExperienceMediaAction(experienceId: unknown, mediaId
 export async function deleteExperienceMediaAction(experienceId: unknown, mediaId: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(experienceId)
+    const experience = await requireExperience(experienceId)
     const id = requireId(mediaId, 'That file could not be found.')
-    const item = getGiftMedia(experience.id, id)
+    const item = await getGiftMedia(experience.id, id)
     if (!item) throw new InputError('That file is already gone.')
-    const usage = giftMediaUsage(experience.id, item.url)
+    const usage = await giftMediaUsage(experience.id, item.url)
     if (usage.length > 0) {
       throw new InputError(`This file is still in use (${usage.slice(0, 2).join(', ')}). Remove it from there first.`)
     }
-    deleteGiftMediaRecord(experience.id, id)
-    await unlink(path.join(/* turbopackIgnore: true */ UPLOAD_DIR, path.basename(item.filename))).catch(() => undefined)
+    await deleteGiftMediaRecord(experience.id, id)
     refresh()
     return { ok: true, message: `${item.originalName} deleted.` }
   } catch (error) {
@@ -424,10 +421,10 @@ const idListSchema = z.array(z.string().uuid()).max(300)
 export async function reorderExperienceMediaAction(experienceId: unknown, ids: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(experienceId)
+    const experience = await requireExperience(experienceId)
     const parsed = idListSchema.safeParse(ids)
     if (!parsed.success) throw new InputError('That new order could not be saved.')
-    if (!reorderGiftMedia(experience.id, parsed.data)) throw new InputError('Those files could not be found.')
+    if (!await reorderGiftMedia(experience.id, parsed.data)) throw new InputError('Those files could not be found.')
     refresh()
     return { ok: true }
   } catch (error) {
@@ -523,8 +520,8 @@ function sanitizeSectionConfig(
   return config
 }
 
-function ownedUrls(experienceId: string): { allowed: Set<string>; ids: Set<string> } {
-  const media = listGiftMedia(experienceId)
+async function ownedUrls(experienceId: string): Promise<{ allowed: Set<string>; ids: Set<string> }> {
+  const media = await listGiftMedia(experienceId)
   return { allowed: new Set(media.map((item) => item.url)), ids: new Set(media.map((item) => item.id)) }
 }
 
@@ -534,10 +531,10 @@ export async function createExperienceSectionAction(
 ): Promise<ActionResult<{ section: GiftSectionRecord }>> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(experienceId)
+    const experience = await requireExperience(experienceId)
     const parsedType = z.enum(SECTION_TYPES).safeParse(type)
     if (!parsedType.success) throw new InputError('That section type is not available.')
-    const section = createGiftSection(experience.id, parsedType.data)
+    const section = await createGiftSection(experience.id, parsedType.data)
     refresh()
     return { ok: true, message: `${SECTION_DEFS[parsedType.data].label} added.`, data: { section } }
   } catch (error) {
@@ -548,20 +545,20 @@ export async function createExperienceSectionAction(
 export async function updateExperienceSectionAction(experienceId: unknown, sectionId: unknown, patch: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(experienceId)
+    const experience = await requireExperience(experienceId)
     const id = requireId(sectionId, 'That section could not be found.')
-    const current = getGiftSection(experience.id, id)
+    const current = await getGiftSection(experience.id, id)
     if (!current) throw new InputError('That section no longer exists.')
     if (!isPlainObject(patch)) throw new InputError('That section update is not valid.')
 
-    const { allowed, ids } = ownedUrls(experience.id)
+    const { allowed, ids } = await ownedUrls(experience.id)
     const next = {
       title: patch.title !== undefined ? text(patch.title, 80) : undefined,
       content: patch.content !== undefined ? sanitizeSectionContent(current.type, patch.content, experience.id, allowed) : undefined,
       config: patch.config !== undefined ? sanitizeSectionConfig(current.type, patch.config, ids) : undefined,
       active: typeof patch.active === 'boolean' ? patch.active : undefined,
     }
-    const updated = updateGiftSection(experience.id, id, next)
+    const updated = await updateGiftSection(experience.id, id, next)
     if (!updated) throw new InputError('That section no longer exists.')
     refresh()
     return { ok: true, message: 'Section saved.' }
@@ -576,9 +573,9 @@ export async function duplicateExperienceSectionAction(
 ): Promise<ActionResult<{ section: GiftSectionRecord }>> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(experienceId)
+    const experience = await requireExperience(experienceId)
     const id = requireId(sectionId, 'That section could not be found.')
-    const copy = duplicateGiftSection(experience.id, id)
+    const copy = await duplicateGiftSection(experience.id, id)
     if (!copy) throw new InputError('That section no longer exists.')
     refresh()
     return { ok: true, message: 'Section duplicated.', data: { section: copy } }
@@ -590,9 +587,9 @@ export async function duplicateExperienceSectionAction(
 export async function deleteExperienceSectionAction(experienceId: unknown, sectionId: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(experienceId)
+    const experience = await requireExperience(experienceId)
     const id = requireId(sectionId, 'That section could not be found.')
-    if (!deleteGiftSection(experience.id, id)) throw new InputError('That section no longer exists.')
+    if (!await deleteGiftSection(experience.id, id)) throw new InputError('That section no longer exists.')
     refresh()
     return { ok: true, message: 'Section removed.' }
   } catch (error) {
@@ -603,11 +600,11 @@ export async function deleteExperienceSectionAction(experienceId: unknown, secti
 export async function moveExperienceSectionAction(experienceId: unknown, sectionId: unknown, direction: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(experienceId)
+    const experience = await requireExperience(experienceId)
     const id = requireId(sectionId, 'That section could not be found.')
     const dir = z.enum(['up', 'down']).safeParse(direction)
     if (!dir.success) throw new InputError('That section could not be moved.')
-    moveGiftSection(experience.id, id, dir.data)
+    await moveGiftSection(experience.id, id, dir.data)
     refresh()
     return { ok: true }
   } catch (error) {
@@ -618,10 +615,10 @@ export async function moveExperienceSectionAction(experienceId: unknown, section
 export async function reorderExperienceSectionsAction(experienceId: unknown, ids: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(experienceId)
+    const experience = await requireExperience(experienceId)
     const parsed = idListSchema.safeParse(ids)
     if (!parsed.success) throw new InputError('That new order could not be saved.')
-    if (!reorderGiftSections(experience.id, parsed.data)) throw new InputError('Those sections could not be found.')
+    if (!await reorderGiftSections(experience.id, parsed.data)) throw new InputError('Those sections could not be found.')
     refresh()
     return { ok: true }
   } catch (error) {
@@ -660,11 +657,11 @@ const questionSchema = z
 export async function createExperienceQuestionAction(experienceId: unknown, input: unknown): Promise<ActionResult<{ id: string }>> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(experienceId)
+    const experience = await requireExperience(experienceId)
     const parsed = questionSchema.safeParse(input)
     if (!parsed.success) return { ok: false, error: firstIssue(parsed.error, 'Please review the question.') }
     const data = parsed.data
-    const question = createGiftQuestion(experience.id, {
+    const question = await createGiftQuestion(experience.id, {
       kind: data.kind,
       prompt: data.prompt,
       options: data.kind === 'quiz' ? data.options : [],
@@ -683,12 +680,12 @@ export async function createExperienceQuestionAction(experienceId: unknown, inpu
 export async function updateExperienceQuestionAction(experienceId: unknown, questionId: unknown, input: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(experienceId)
+    const experience = await requireExperience(experienceId)
     const id = requireId(questionId, 'That question could not be found.')
     const parsed = questionSchema.safeParse(input)
     if (!parsed.success) return { ok: false, error: firstIssue(parsed.error, 'Please review the question.') }
     const data = parsed.data
-    const updated = updateGiftQuestion(experience.id, id, {
+    const updated = await updateGiftQuestion(experience.id, id, {
       kind: data.kind,
       prompt: data.prompt,
       options: data.kind === 'quiz' ? data.options : [],
@@ -708,9 +705,9 @@ export async function updateExperienceQuestionAction(experienceId: unknown, ques
 export async function deleteExperienceQuestionAction(experienceId: unknown, questionId: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(experienceId)
+    const experience = await requireExperience(experienceId)
     const id = requireId(questionId, 'That question could not be found.')
-    if (!deleteGiftQuestion(experience.id, id)) throw new InputError('That question no longer exists.')
+    if (!await deleteGiftQuestion(experience.id, id)) throw new InputError('That question no longer exists.')
     refresh()
     return { ok: true, message: 'Question removed.' }
   } catch (error) {
@@ -721,12 +718,12 @@ export async function deleteExperienceQuestionAction(experienceId: unknown, ques
 export async function moveExperienceQuestionAction(experienceId: unknown, questionId: unknown, direction: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(experienceId)
+    const experience = await requireExperience(experienceId)
     const id = requireId(questionId, 'That question could not be found.')
     const dir = z.enum(['up', 'down']).safeParse(direction)
     if (!dir.success) throw new InputError('That question could not be moved.')
-    if (!getGiftQuestion(experience.id, id)) throw new InputError('That question no longer exists.')
-    moveGiftQuestion(experience.id, id, dir.data)
+    if (!await getGiftQuestion(experience.id, id)) throw new InputError('That question no longer exists.')
+    await moveGiftQuestion(experience.id, id, dir.data)
     refresh()
     return { ok: true }
   } catch (error) {
@@ -737,10 +734,10 @@ export async function moveExperienceQuestionAction(experienceId: unknown, questi
 export async function reorderExperienceQuestionsAction(experienceId: unknown, ids: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(experienceId)
+    const experience = await requireExperience(experienceId)
     const parsed = idListSchema.safeParse(ids)
     if (!parsed.success) throw new InputError('That new order could not be saved.')
-    if (!reorderGiftQuestions(experience.id, parsed.data)) throw new InputError('Those questions could not be found.')
+    if (!await reorderGiftQuestions(experience.id, parsed.data)) throw new InputError('Those questions could not be found.')
     refresh()
     return { ok: true }
   } catch (error) {
@@ -772,10 +769,10 @@ const musicSchema = z.object({
 export async function saveExperienceMusicAction(experienceId: unknown, tracks: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(experienceId)
+    const experience = await requireExperience(experienceId)
     const parsed = musicSchema.safeParse({ tracks })
     if (!parsed.success) return { ok: false, error: firstIssue(parsed.error, 'Please review the music settings.') }
-    const allowed = new Set(listGiftMedia(experience.id).filter((item) => item.kind === 'audio').map((item) => item.url))
+    const allowed = new Set((await listGiftMedia(experience.id)).filter((item) => item.kind === 'audio').map((item) => item.url))
     const cleaned: GiftMusicRecord[] = []
     const seen = new Set<MusicType>()
     for (const track of parsed.data.tracks) {
@@ -798,7 +795,7 @@ export async function saveExperienceMusicAction(experienceId: unknown, tracks: u
         transition: track.transition as MusicTransition,
       })
     }
-    saveGiftMusic(experience.id, cleaned)
+    await saveGiftMusic(experience.id, cleaned)
     refresh()
     return { ok: true, message: 'Music settings saved.' }
   } catch (error) {
@@ -813,9 +810,9 @@ export async function saveExperienceMusicAction(experienceId: unknown, tracks: u
 export async function saveExperienceThemeAction(experienceId: unknown, theme: unknown): Promise<ActionResult<{ theme: GiftTheme }>> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(experienceId)
+    const experience = await requireExperience(experienceId)
     const clean = sanitizeTheme(theme)
-    const updated = updateGiftTheme(experience.id, clean)
+    const updated = await updateGiftTheme(experience.id, clean)
     if (!updated) throw new InputError('That experience no longer exists.')
     refresh()
     return { ok: true, message: 'Design saved. Preview it to see the new look.', data: { theme: updated.theme } }
@@ -831,10 +828,18 @@ export async function saveExperienceThemeAction(experienceId: unknown, theme: un
 export async function moderateExperienceWishAction(experienceId: unknown, wishId: unknown, approved: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(experienceId)
+    const experience = await requireExperience(experienceId)
     const id = requireId(wishId, 'That message could not be found.')
     if (typeof approved !== 'boolean') throw new InputError('That message could not be updated.')
-    if (!setWishApproved(id, approved, experience.id)) throw new InputError('That message no longer exists for this gift.')
+    const { data, error } = await createAdminClient()
+      .from('wishes')
+      .update({ approved })
+      .eq('id', id)
+      .eq('experience_id', experience.id)
+      .select('id')
+      .maybeSingle()
+    if (error) throw error
+    if (!data) throw new InputError('That message no longer exists for this gift.')
     refresh()
     return { ok: true, message: approved ? 'Message published to the wall.' : 'Message hidden from the wall.' }
   } catch (error) {
@@ -845,9 +850,17 @@ export async function moderateExperienceWishAction(experienceId: unknown, wishId
 export async function deleteExperienceWishAction(experienceId: unknown, wishId: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   try {
-    const experience = requireExperience(experienceId)
+    const experience = await requireExperience(experienceId)
     const id = requireId(wishId, 'That message could not be found.')
-    if (!deleteWish(id, experience.id)) throw new InputError('That message no longer exists for this gift.')
+    const { data, error } = await createAdminClient()
+      .from('wishes')
+      .delete()
+      .eq('id', id)
+      .eq('experience_id', experience.id)
+      .select('id')
+      .maybeSingle()
+    if (error) throw error
+    if (!data) throw new InputError('That message no longer exists for this gift.')
     refresh()
     return { ok: true, message: 'Message deleted.' }
   } catch (error) {

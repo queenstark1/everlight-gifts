@@ -1,12 +1,12 @@
 import { AudioProvider } from '@/components/celebration/audio-provider'
 import { ExperienceChrome } from '@/components/celebration/experience-chrome'
 import { VisitorProvider } from '@/components/celebration/visitor-provider'
-import { getSettings } from '@/lib/db'
+import { getSettings } from '@/lib/supabase/site-store'
 
 export const dynamic = 'force-dynamic'
 
 export default async function ExperienceLayout({ children }: { children: React.ReactNode }) {
-  const settings = getSettings()
+  const settings = await getSettings()
 
   return (
     <VisitorProvider>

@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: 'Edit experience' }
 
 export default async function EditExperiencePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const detail = getAdminDetail(id)
+  const detail = await getAdminDetail(id)
   if (!detail) notFound()
   const { experience } = detail
 

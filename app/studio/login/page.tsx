@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 
 import { AdminAuth } from '@/components/studio/admin-auth'
 import { getAdminSession } from '@/lib/auth'
-import { getSettings } from '@/lib/db'
+import { getSettings } from '@/lib/supabase/site-store'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,7 +16,7 @@ export default async function StudioLoginPage() {
   const session = await getAdminSession()
   if (session) redirect('/studio')
 
-  const settings = getSettings()
+  const settings = await getSettings()
   const setupRequired = false
 
   return (

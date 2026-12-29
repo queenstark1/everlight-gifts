@@ -3,7 +3,7 @@ import { Cormorant_Garamond, Manrope } from 'next/font/google'
 import { Toaster } from 'sonner'
 
 import { DEFAULT_SETTINGS } from '@/lib/content'
-import { getSettings } from '@/lib/db'
+import { getSettings } from '@/lib/supabase/site-store'
 
 import './globals.css'
 
@@ -27,7 +27,7 @@ export const dynamic = 'force-dynamic'
 export async function generateMetadata(): Promise<Metadata> {
   let settings = DEFAULT_SETTINGS
   try {
-    settings = getSettings()
+    settings = await getSettings()
   } catch {
     settings = DEFAULT_SETTINGS
   }
@@ -57,7 +57,7 @@ export const viewport: Viewport = {
   colorScheme: 'dark light',
 }
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" data-scroll-behavior="smooth" className={`${displaySerif.variable} ${bodySans.variable} bg-background`}>
       <body className="min-h-screen bg-background font-sans text-foreground antialiased">

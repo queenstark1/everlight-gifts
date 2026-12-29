@@ -1,15 +1,15 @@
 import type { Metadata } from 'next'
 
 import { QuizManager } from '@/components/studio/quiz-manager'
-import { getSettings, listQuestions } from '@/lib/db'
+import { getSettings, listQuestions } from '@/lib/supabase/site-store'
 
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = { title: 'Quiz' }
 
-export default function StudioQuizPage() {
-  const settings = getSettings()
-  const questions = listQuestions()
+export default async function StudioQuizPage() {
+  const settings = await getSettings()
+  const questions = await listQuestions()
 
   return <QuizManager categories={settings.quizCopy.categories} initialQuestions={questions} />
 }

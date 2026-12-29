@@ -1,15 +1,13 @@
 'use server'
 
-import { unlink } from 'node:fs/promises'
-import path from 'node:path'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { SESSION_EXPIRED, type ActionResult } from '@/lib/action-result'
 import { getAdminSession } from '@/lib/auth'
+import { createAdminClient } from '@/lib/supabase/admin'
 import type { MediaItem } from '@/lib/content'
 import {
-  UPLOAD_DIR,
   createMedia,
   createQuestion,
   createScene,
@@ -28,7 +26,7 @@ import {
   updateQuestion,
   updateScene,
   updateSettings,
-} from '@/lib/db'
+} from '@/lib/supabase/site-store'
 import { MediaError, storeUpload } from '@/lib/media'
 import {
   cardCopySchema,
@@ -63,8 +61,8 @@ export async function saveExperienceAction(input: unknown): Promise<ActionResult
   const parsed = experienceSchema.safeParse(input)
   if (!parsed.success) return { ok: false, error: firstError(parsed.error, 'Please review the experience copy.') }
 
-  const current = getSettings()
-  updateSettings({
+  const current = await getSettings()
+  await updateSettings({
     brand: parsed.data.brand,
     welcome: parsed.data.welcome,
     narrative: parsed.data.narrative,
@@ -80,8 +78,8 @@ export async function saveQuizCategoriesAction(input: unknown): Promise<ActionRe
   const parsed = quizCategoriesSchema.safeParse(input)
   if (!parsed.success) return { ok: false, error: firstError(parsed.error, 'Please review the quiz chapters.') }
 
-  const current = getSettings()
-  updateSettings({ quizCopy: { ...current.quizCopy, categories: parsed.data } })
+  const current = await getSettings()
+  await updateSettings({ quizCopy: { ...current.quizCopy, categories: parsed.data } })
   refreshAll()
   return { ok: true, message: 'Quiz chapters updated.' }
 }
@@ -91,7 +89,7 @@ export async function saveFilmCopyAction(input: unknown): Promise<ActionResult> 
   const parsed = filmCopySchema.safeParse(input)
   if (!parsed.success) return { ok: false, error: firstError(parsed.error, 'Please review the film wording.') }
 
-  updateSettings({ filmCopy: parsed.data })
+  await updateSettings({ filmCopy: parsed.data })
   refreshAll()
   return { ok: true, message: 'Film settings saved.' }
 }
@@ -101,7 +99,7 @@ export async function saveCardCopyAction(input: unknown): Promise<ActionResult> 
   const parsed = cardCopySchema.safeParse(input)
   if (!parsed.success) return { ok: false, error: firstError(parsed.error, 'Please review the card wording.') }
 
-  updateSettings({ cardCopy: parsed.data })
+  await updateSettings({ cardCopy: parsed.data })
   refreshAll()
   return { ok: true, message: 'Greeting card saved.' }
 }
@@ -111,7 +109,7 @@ export async function saveMusicAction(input: unknown): Promise<ActionResult> {
   const parsed = musicSchema.safeParse(input)
   if (!parsed.success) return { ok: false, error: firstError(parsed.error, 'Please review the music settings.') }
 
-  updateSettings({ audio: parsed.data })
+  await updateSettings({ audio: parsed.data })
   refreshAll()
   return { ok: true, message: 'Music saved.' }
 }
@@ -124,7 +122,7 @@ export async function createQuestionAction(input: unknown): Promise<ActionResult
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   const parsed = questionSchema.safeParse(input)
   if (!parsed.success) return { ok: false, error: firstError(parsed.error, 'Please review the question.') }
-  createQuestion(parsed.data)
+  await createQuestion(parsed.data)
   refreshAll()
   return { ok: true, message: 'Question added.' }
 }
@@ -135,7 +133,7 @@ export async function updateQuestionAction(id: unknown, input: unknown): Promise
   const parsed = questionSchema.safeParse(input)
   if (!parsedId.success) return { ok: false, error: 'That question could not be found.' }
   if (!parsed.success) return { ok: false, error: firstError(parsed.error, 'Please review the question.') }
-  const updated = updateQuestion(parsedId.data, parsed.data)
+  const updated = await updateQuestion(parsedId.data, parsed.data)
   if (!updated) return { ok: false, error: 'That question no longer exists.' }
   refreshAll()
   return { ok: true, message: 'Question saved.' }
@@ -145,7 +143,7 @@ export async function deleteQuestionAction(id: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   const parsed = z.string().min(1).max(80).safeParse(id)
   if (!parsed.success) return { ok: false, error: 'That question could not be found.' }
-  if (!deleteQuestion(parsed.data)) return { ok: false, error: 'That question no longer exists.' }
+  if (!await deleteQuestion(parsed.data)) return { ok: false, error: 'That question no longer exists.' }
   refreshAll()
   return { ok: true, message: 'Question removed.' }
 }
@@ -154,8 +152,8 @@ export async function moveQuestionAction(input: unknown): Promise<ActionResult> 
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   const parsed = moveSchema.safeParse(input)
   if (!parsed.success) return { ok: false, error: 'That question could not be moved.' }
-  if (!getQuestion(parsed.data.id)) return { ok: false, error: 'That question no longer exists.' }
-  moveQuestion(parsed.data.id, parsed.data.direction)
+  if (!await getQuestion(parsed.data.id)) return { ok: false, error: 'That question no longer exists.' }
+  await moveQuestion(parsed.data.id, parsed.data.direction)
   refreshAll()
   return { ok: true }
 }
@@ -168,7 +166,7 @@ export async function createSceneAction(input: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   const parsed = sceneSchema.safeParse(input)
   if (!parsed.success) return { ok: false, error: firstError(parsed.error, 'Please review the scene.') }
-  createScene(parsed.data)
+  await createScene(parsed.data)
   refreshAll()
   return { ok: true, message: 'Scene added to the film.' }
 }
@@ -179,7 +177,7 @@ export async function updateSceneAction(id: unknown, input: unknown): Promise<Ac
   const parsed = sceneSchema.safeParse(input)
   if (!parsedId.success) return { ok: false, error: 'That scene could not be found.' }
   if (!parsed.success) return { ok: false, error: firstError(parsed.error, 'Please review the scene.') }
-  const updated = updateScene(parsedId.data, parsed.data)
+  const updated = await updateScene(parsedId.data, parsed.data)
   if (!updated) return { ok: false, error: 'That scene no longer exists.' }
   refreshAll()
   return { ok: true, message: 'Scene saved.' }
@@ -189,7 +187,7 @@ export async function deleteSceneAction(id: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   const parsed = z.string().min(1).max(80).safeParse(id)
   if (!parsed.success) return { ok: false, error: 'That scene could not be found.' }
-  if (!deleteScene(parsed.data)) return { ok: false, error: 'That scene no longer exists.' }
+  if (!await deleteScene(parsed.data)) return { ok: false, error: 'That scene no longer exists.' }
   refreshAll()
   return { ok: true, message: 'Scene removed from the film.' }
 }
@@ -198,8 +196,8 @@ export async function moveSceneAction(input: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   const parsed = moveSchema.safeParse(input)
   if (!parsed.success) return { ok: false, error: 'That scene could not be moved.' }
-  if (!getScene(parsed.data.id)) return { ok: false, error: 'That scene no longer exists.' }
-  moveScene(parsed.data.id, parsed.data.direction)
+  if (!await getScene(parsed.data.id)) return { ok: false, error: 'That scene no longer exists.' }
+  await moveScene(parsed.data.id, parsed.data.direction)
   refreshAll()
   return { ok: true }
 }
@@ -215,7 +213,7 @@ export async function uploadMediaAction(formData: FormData): Promise<ActionResul
 
   try {
     const stored = await storeUpload(file)
-    const item = createMedia(stored)
+    const item = await createMedia(stored)
     refreshAll()
     return { ok: true, message: `${item.originalName} uploaded.`, data: item }
   } catch (error) {
@@ -226,28 +224,39 @@ export async function uploadMediaAction(formData: FormData): Promise<ActionResul
 
 export async function deleteMediaAction(id: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
+
   const parsed = z.string().uuid().safeParse(id)
   if (!parsed.success) return { ok: false, error: 'That file could not be found.' }
 
-  const item = getMedia(parsed.data)
+  const item = await getMedia(parsed.data)
   if (!item) return { ok: false, error: 'That file is already gone.' }
 
-  const usage = getMediaUsage(item.url)
+  const usage = await getMediaUsage(item.url)
   if (usage.length > 0) {
-    return { ok: false, error: `This file is still in use: ${usage.join(', ')}. Replace it there first.` }
-  }
-
-  const safePath = path.join(UPLOAD_DIR, path.basename(item.filename))
-  try {
-    await unlink(safePath)
-  } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
-      return { ok: false, error: 'The file could not be removed from storage. Please try again.' }
+    return {
+      ok: false,
+      error: `This file is still in use: ${usage.join(', ')}. Replace it there first.`,
     }
   }
-  deleteMediaRecord(item.id)
-  refreshAll()
-  return { ok: true, message: 'File deleted.' }
+
+  try {
+    const supabase = createAdminClient()
+    const { error: storageError } = await supabase.storage
+      .from('everlight-media')
+      .remove([`media/${item.filename}`])
+
+    if (storageError) throw storageError
+
+    await deleteMediaRecord(item.id)
+    refreshAll()
+
+    return { ok: true, message: 'File deleted.' }
+  } catch {
+    return {
+      ok: false,
+      error: 'The file could not be deleted from storage. Please try again.',
+    }
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -258,7 +267,7 @@ export async function moderateWishAction(input: unknown): Promise<ActionResult> 
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   const parsed = wishModerationSchema.safeParse(input)
   if (!parsed.success) return { ok: false, error: 'That wish could not be updated.' }
-  if (!setWishApproved(parsed.data.id, parsed.data.approved)) return { ok: false, error: 'That wish no longer exists.' }
+  if (!await setWishApproved(parsed.data.id, parsed.data.approved)) return { ok: false, error: 'That wish no longer exists.' }
   refreshAll()
   return { ok: true, message: parsed.data.approved ? 'Wish published to the wall.' : 'Wish hidden from the wall.' }
 }
@@ -267,7 +276,7 @@ export async function deleteWishAction(id: unknown): Promise<ActionResult> {
   if (!(await signedIn())) return { ok: false, error: SESSION_EXPIRED }
   const parsed = z.string().uuid().safeParse(id)
   if (!parsed.success) return { ok: false, error: 'That wish could not be found.' }
-  if (!deleteWish(parsed.data)) return { ok: false, error: 'That wish no longer exists.' }
+  if (!await deleteWish(parsed.data)) return { ok: false, error: 'That wish no longer exists.' }
   refreshAll()
   return { ok: true, message: 'Wish deleted.' }
 }

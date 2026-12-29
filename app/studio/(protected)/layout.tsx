@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 
 import { StudioShell } from '@/components/studio/studio-shell'
 import { getAdminSession } from '@/lib/auth'
-import { getSettings } from '@/lib/db'
+import { getSettings } from '@/lib/supabase/site-store'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,7 +16,7 @@ export default async function ProtectedStudioLayout({ children }: { children: Re
   const session = await getAdminSession()
   if (!session) redirect('/studio/login')
 
-  const settings = getSettings()
+  const settings = await getSettings()
   return (
     <StudioShell email={session.email} brandName={settings.brand.name}>
       {children}

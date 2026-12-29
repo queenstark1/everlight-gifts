@@ -10,7 +10,7 @@ import {
   recordVisitorCard,
   recordVisitorFilm,
   recordVisitorQuiz,
-} from '@/lib/db'
+} from '@/lib/supabase/site-store'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { visitorNameSchema, wishSchema } from '@/lib/validation'
 
@@ -38,7 +38,7 @@ export async function beginVisitAction(input: unknown): Promise<ActionResult> {
   if (!limit.allowed) return tooMany(limit.retryAfterSeconds)
 
   try {
-    beginVisitor(parsed.data.visitorId, parsed.data.name)
+    await beginVisitor(parsed.data.visitorId, parsed.data.name)
     return { ok: true }
   } catch {
     return { ok: false, error: 'We couldn’t save your visit just now. Please try again.' }
@@ -59,7 +59,7 @@ export async function recordQuizResultAction(input: unknown): Promise<ActionResu
   const limit = checkRateLimit(`quiz-result:${await clientIp()}`, 60, 10 * 60 * 1000)
   if (!limit.allowed) return tooMany(limit.retryAfterSeconds)
   try {
-    recordVisitorQuiz(parsed.data.visitorId, parsed.data.score, parsed.data.total)
+    await recordVisitorQuiz(parsed.data.visitorId, parsed.data.score, parsed.data.total)
     return { ok: true }
   } catch {
     return { ok: false, error: 'Your score could not be saved.' }
@@ -77,8 +77,8 @@ export async function recordMilestoneAction(input: unknown): Promise<ActionResul
   const limit = checkRateLimit(`milestone:${await clientIp()}`, 90, 10 * 60 * 1000)
   if (!limit.allowed) return tooMany(limit.retryAfterSeconds)
   try {
-    if (parsed.data.milestone === 'film') recordVisitorFilm(parsed.data.visitorId)
-    else recordVisitorCard(parsed.data.visitorId)
+    if (parsed.data.milestone === 'film') await recordVisitorFilm(parsed.data.visitorId)
+    else await recordVisitorCard(parsed.data.visitorId)
     return { ok: true }
   } catch {
     return { ok: false, error: 'That moment could not be saved.' }
@@ -96,7 +96,7 @@ export async function submitWishAction(input: unknown): Promise<ActionResult<{ i
   if (!visitorLimit.allowed) return tooMany(visitorLimit.retryAfterSeconds)
 
   try {
-    const wish = createWish(parsed.data.name, parsed.data.message, false)
+    const wish = await createWish(parsed.data.name, parsed.data.message, false)
     return {
       ok: true,
       message: 'Thank you — your wish is waiting for a nod from the host.',

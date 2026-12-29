@@ -67,19 +67,33 @@ export function toExperienceCard(card: GiftExperienceCard): ExperienceCardView {
   }
 }
 
-export function listExperienceCards(filter: { status?: ExperienceStatus; occasion?: string; q?: string } = {}): ExperienceCardView[] {
-  return listGiftExperiences(filter).map(toExperienceCard)
+export async function listExperienceCards(
+  filter: { status?: ExperienceStatus; occasion?: string; q?: string } = {},
+): Promise<ExperienceCardView[]> {
+  const records = await listGiftExperiences(filter)
+  return records.map(toExperienceCard)
 }
 
 /** Everything the editor needs, stripped of secrets such as access tokens and PIN hashes. */
-export function getAdminDetail(id: string): AdminDetail | null {
-  const record = getGiftExperience(id)
+export async function getAdminDetail(id: string): Promise<AdminDetail | null> {
+  const record = await getGiftExperience(id)
   if (!record) return null
+
+  const [stats, sections, media, music, questions, wishes, visitors] = await Promise.all([
+    getGiftStats(id),
+    listGiftSections(id),
+    listGiftMedia(id),
+    listGiftMusic(id),
+    listGiftQuestions(id),
+    listGiftWishes(id),
+    listGiftVisitors(id, 200),
+  ])
+
   const experience = toAdminExperience(record)
-  const stats = getGiftStats(id)
+
   return {
     experience,
-    sections: listGiftSections(id).map((section) => ({
+    sections: sections.map((section) => ({
       id: section.id,
       type: section.type,
       title: section.title,
@@ -88,7 +102,7 @@ export function getAdminDetail(id: string): AdminDetail | null {
       position: section.position,
       active: section.active,
     })),
-    media: listGiftMedia(id).map((item) => ({
+    media: media.map((item) => ({
       id: item.id,
       filename: item.filename,
       url: item.url,
@@ -102,8 +116,8 @@ export function getAdminDetail(id: string): AdminDetail | null {
       isCover: item.isCover,
       createdAt: item.createdAt,
     })),
-    music: listGiftMusic(id),
-    questions: listGiftQuestions(id).map((question) => ({
+    music,
+    questions: questions.map((question) => ({
       id: question.id,
       kind: question.kind,
       prompt: question.prompt,
@@ -114,7 +128,7 @@ export function getAdminDetail(id: string): AdminDetail | null {
       position: question.position,
       active: question.active,
     })),
-    wishes: listGiftWishes(id),
+    wishes,
     stats: {
       visits: stats.visits,
       opened: stats.opened,
@@ -125,7 +139,7 @@ export function getAdminDetail(id: string): AdminDetail | null {
       wishesPending: stats.wishesPending,
       wishesApproved: stats.wishesApproved,
       lastVisitAt: stats.lastVisitAt,
-      visitors: listGiftVisitors(id, 200).map((visitor) => ({
+      visitors: visitors.map((visitor) => ({
         id: visitor.id,
         name: visitor.name,
         quizScore: visitor.quizScore,

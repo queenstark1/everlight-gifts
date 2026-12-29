@@ -1,11 +1,11 @@
 import { FilmExperience } from '@/components/celebration/film-experience'
-import { getSettings, listScenes } from '@/lib/db'
+import { getSettings, listScenes } from '@/lib/supabase/site-store'
 
 export const dynamic = 'force-dynamic'
 
 export default async function FilmPage() {
-  const settings = getSettings()
-  const scenes = listScenes({ activeOnly: true })
+  const settings = await getSettings()
+  const scenes = await listScenes({ activeOnly: true })
 
   return (
     <FilmExperience
