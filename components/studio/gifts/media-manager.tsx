@@ -34,7 +34,7 @@ import { cn } from '@/lib/utils'
 const MAX_BYTES: Record<MediaKind, number> = {
   image: 12 * 1024 * 1024,
   audio: 40 * 1024 * 1024,
-  video: 150 * 1024 * 1024,
+  video: 30 * 1024 * 1024,
 }
 
 const ACCEPT =
@@ -52,6 +52,28 @@ function kindForFile(file: File): MediaKind {
   if (file.type.startsWith('video/') || /\.(mp4|webm)$/i.test(file.name)) return 'video'
   if (file.type.startsWith('audio/') || /\.(mp3|m4a|wav|ogg)$/i.test(file.name)) return 'audio'
   return 'image'
+}
+
+async function videoDuration(file: File): Promise<number | null> {
+  const url = URL.createObjectURL(file)
+  try {
+    return await new Promise<number | null>((resolve) => {
+      const video = document.createElement('video')
+      video.preload = 'metadata'
+      video.onloadedmetadata = () => {
+        URL.revokeObjectURL(url)
+        resolve(Number.isFinite(video.duration) ? video.duration : null)
+      }
+      video.onerror = () => {
+        URL.revokeObjectURL(url)
+        resolve(null)
+      }
+      video.src = url
+    })
+  } catch {
+    URL.revokeObjectURL(url)
+    return null
+  }
 }
 
 const FILTERS: { value: 'all' | MediaKind; label: string }[] = [
@@ -96,19 +118,40 @@ export function MediaManager({
     if (files.length === 0) return
     setUploading(true)
     let uploadedAny = false
+    let acceptedImages = 0
+    let acceptedVideos = 0
+    const existingImages = media.filter((item) => item.kind === 'image').length
+    const existingVideos = media.filter((item) => item.kind === 'video').length
 
     for (const file of files) {
       const key = `${file.name}-${file.size}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
       const kind = kindForFile(file)
       setQueue((previous) => [...previous, { key, name: file.name, kind, status: 'uploading' }])
 
+      if (kind === 'image' && existingImages + acceptedImages >= 10) {
+        patchQueue(key, { status: 'error', error: 'This gift is limited to 10 photos.' })
+        continue
+      }
+      if (kind === 'video' && existingVideos + acceptedVideos >= 1) {
+        patchQueue(key, { status: 'error', error: 'This gift can have only one video.' })
+        continue
+      }
       if (file.size > MAX_BYTES[kind]) {
         patchQueue(key, {
           status: 'error',
-          error: kind === 'image' ? 'Over 12 MB' : kind === 'audio' ? 'Over 40 MB' : 'Over 150 MB',
+          error: kind === 'image' ? 'Over 12 MB' : kind === 'audio' ? 'Over 40 MB' : 'Over 30 MB',
         })
         continue
       }
+      if (kind === 'video') {
+        const duration = await videoDuration(file)
+        if (duration === null || duration <= 0 || duration > 30) {
+          patchQueue(key, { status: 'error', error: duration === null ? 'Could not read video duration. Please use MP4 or WebM.' : 'Videos must be 30 seconds or shorter.' })
+          continue
+        }
+      }
+      if (kind === 'image') acceptedImages += 1
+      if (kind === 'video') acceptedVideos += 1
 
       try {
         const formData = new FormData()
@@ -262,7 +305,7 @@ export function MediaManager({
         </span>
         <span className="text-sm font-semibold text-ink">{uploading ? 'Uploading your files…' : dragging ? 'Drop to upload' : 'Add photos, videos or music for this gift'}</span>
         <span className="max-w-lg text-xs leading-relaxed text-muted-foreground">
-          Photos: JPG, PNG, WebP, GIF, AVIF up to 12 MB · Videos: MP4 or WebM up to 150 MB · Music: MP3, M4A, WAV, OGG up to 40 MB. Files uploaded here belong only to this experience.
+          Up to 10 photos (12 MB each) · 1 video up to 30 seconds (30 MB) · Music up to 40 MB. Files uploaded here belong only to this experience.
         </span>
       </label>
 
@@ -324,7 +367,7 @@ export function MediaManager({
                 filter === tab.value ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-muted-foreground hover:text-ink',
               )}
             >
-              {tab.label} <span className="opacity-60">{counts[tab.value]}</span>
+              {tab.label} <span className="opacity-60">{tab.value === 'image' ? `${counts.image}/10` : tab.value === 'video' ? `${counts.video}/1` : counts[tab.value]}</span>
             </button>
           ))}
         </div>

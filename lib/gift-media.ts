@@ -10,7 +10,7 @@ const MB = 1024 * 1024
 
 export const GIFT_MAX_IMAGE_BYTES = 12 * MB
 export const GIFT_MAX_AUDIO_BYTES = 40 * MB
-export const GIFT_MAX_VIDEO_BYTES = 150 * MB
+export const GIFT_MAX_VIDEO_BYTES = 30 * MB
 
 export class GiftMediaError extends Error {}
 
@@ -148,7 +148,7 @@ export async function storeGiftUpload(file: File, hint: MediaKind): Promise<Stor
         ? 'That photo is over 12 MB. Try compressing it to around 2000 pixels wide first.'
         : hint === 'audio'
           ? 'That track is over 40 MB. Try exporting it at a lower bitrate.'
-          : 'That video is over 150 MB. Try exporting it at 1080p or lower.',
+          : 'That video is over 30 MB. Try exporting it at 720p or lower.',
     )
   }
 

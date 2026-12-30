@@ -44,7 +44,7 @@ function isSnapshot(value: unknown): value is VisitorSnapshot {
 
 function readStored(): VisitorSnapshot | null {
   try {
-    const raw = window.sessionStorage.getItem(STORAGE_KEY)
+    const raw = window.localStorage.getItem(STORAGE_KEY) ?? window.sessionStorage.getItem(STORAGE_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw) as unknown
     if (!isSnapshot(parsed)) return null
@@ -64,9 +64,10 @@ function readStored(): VisitorSnapshot | null {
 
 function persist(snapshot: VisitorSnapshot) {
   try {
-    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot))
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot))
+    window.sessionStorage.removeItem(STORAGE_KEY)
   } catch {
-    // Session storage can be unavailable in hardened browsers; the in-memory state still works.
+    // Persistent storage can be unavailable in hardened browsers; the in-memory state still works.
   }
 }
 

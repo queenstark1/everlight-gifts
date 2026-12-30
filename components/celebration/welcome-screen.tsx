@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -37,6 +37,10 @@ export function WelcomeScreen({ settings }: { settings: WelcomeSettings }) {
   const [submitting, setSubmitting] = useState(false)
 
   const { lead, accent } = splitHeading(settings.welcome.heading)
+
+  useEffect(() => {
+    if (visitor?.name) setName(visitor.name)
+  }, [visitor?.name])
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()

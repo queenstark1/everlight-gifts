@@ -305,29 +305,86 @@ export function LetterSection({ section, vars }: SectionProps) {
   const body = fillGiftTemplate(asString(content.body), vars)
   const signature = fillGiftTemplate(asString(content.signature), vars)
   const ps = fillGiftTemplate(asString(content.ps), vars)
+  const [opened, setOpened] = useState(false)
+  const recipient = vars.preferred_name || 'you'
+
   return (
     <Reveal anim={anim}>
-      <article className="gift-paper relative mx-auto max-w-3xl overflow-hidden rounded-[1.8rem] px-6 py-10 shadow-[0_50px_100px_-45px_rgba(0,0,0,0.7)] sm:rounded-[2.2rem] sm:px-14 sm:py-14">
+      <div className="mx-auto max-w-3xl text-center">
+        <Kicker className="opacity-70">{fillGiftTemplate(asString(content.eyebrow, 'A letter for you'), vars)}</Kicker>
+        <h2 className="gift-display mt-5 text-[clamp(2.2rem,4.6vw,3.4rem)] leading-[1.02] font-medium text-balance">
+          {fillGiftTemplate(asString(content.title, 'For you,'), vars)}
+        </h2>
+        <p className="mt-4 text-sm opacity-65">A personal letter has been sealed for {recipient}.</p>
+
+        <button
+          type="button"
+          onClick={() => setOpened((value) => !value)}
+          aria-expanded={opened}
+          aria-controls={`gift-letter-${section.id}`}
+          aria-label={opened ? 'Close your letter' : 'Tap to open your letter'}
+          className="group relative mx-auto mt-9 block w-full max-w-[390px] rounded-[1.35rem] text-left outline-offset-8 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--g-accent)]"
+        >
+          <div className="relative aspect-[1.62/1] overflow-visible [perspective:1000px]">
+            <div
+              aria-hidden
+              className={cn(
+                'absolute inset-x-[7%] top-0 bottom-[12%] rounded-xl border border-black/10 bg-[var(--g-surface)] shadow-[0_12px_30px_-18px_rgba(0,0,0,.55)] transition-transform duration-700 ease-[cubic-bezier(.2,.75,.25,1)]',
+                opened ? '-translate-y-[48%] rotate-[-2deg]' : 'translate-y-[14%]',
+              )}
+            >
+              <div className="flex h-full flex-col items-center justify-center px-4 text-center text-[var(--g-ink)]">
+                <span className="gift-display text-xl italic">A note for {recipient}</span>
+                <span className="mt-2 text-[0.55rem] font-semibold tracking-[0.22em] uppercase opacity-55">sealed with love</span>
+              </div>
+            </div>
+            <div aria-hidden className="absolute inset-0 overflow-hidden rounded-[1.2rem] border border-black/10 bg-[var(--g-accent-soft)] shadow-[0_28px_55px_-28px_rgba(0,0,0,.65)]">
+              <div className="absolute inset-x-0 bottom-0 h-[68%] bg-[var(--g-accent)] opacity-20 [clip-path:polygon(0_100%,50%_24%,100%_100%)]" />
+              <div className="absolute inset-x-0 top-0 h-[70%] origin-top bg-[var(--g-surface)] opacity-95 transition-transform duration-700 ease-[cubic-bezier(.2,.75,.25,1)] [clip-path:polygon(0_0,100%_0,50%_100%)]" style={{ transform: opened ? 'rotateX(180deg)' : 'rotateX(0deg)' }} />
+              <div className="absolute inset-0 rounded-[1.2rem] ring-1 ring-inset ring-black/5" />
+            </div>
+            <span
+              aria-hidden
+              className={cn(
+                'absolute left-1/2 top-[53%] z-10 grid size-14 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-white/35 bg-[var(--g-accent)] text-[var(--g-on-accent)] shadow-lg transition-all duration-500 sm:size-16',
+                opened ? 'scale-50 opacity-0' : 'scale-100 opacity-100 group-hover:scale-105',
+              )}
+            >
+              <Sparkles className="size-6" aria-hidden />
+            </span>
+          </div>
+          <span className="mt-4 block text-center text-[0.66rem] font-semibold tracking-[0.18em] uppercase text-[var(--g-accent)]">
+            {opened ? 'Tap to seal your letter' : 'Tap the envelope to open your letter'}
+          </span>
+        </button>
+
         <div
-          aria-hidden
-          className="pointer-events-none absolute inset-3 rounded-[1.4rem] border sm:inset-4 sm:rounded-[1.8rem]"
-          style={{ borderColor: 'color-mix(in srgb, currentColor 18%, transparent)' }}
-        />
-        <div className="relative">
-          <Kicker className="opacity-70">{fillGiftTemplate(asString(content.eyebrow, 'A letter for you'), vars)}</Kicker>
-          <h2 className="gift-display mt-5 text-[clamp(2.2rem,4.6vw,3.4rem)] leading-[1.02] font-medium text-balance">
-            {fillGiftTemplate(asString(content.title, 'For you,'), vars)}
-          </h2>
-          <div aria-hidden className="mt-6 h-px w-14" style={{ background: 'color-mix(in srgb, currentColor 30%, transparent)' }} />
-          <p className="gift-prose mt-7 text-[1rem] leading-[1.95] opacity-90 text-pretty sm:text-[1.04rem]">{body}</p>
-          {signature ? (
-            <p className="gift-display mt-9 text-right text-[1.5rem] leading-[1.3] font-medium whitespace-pre-line sm:text-[1.75rem]">
-              {signature}
-            </p>
-          ) : null}
-          {ps ? <p className="gift-display mt-4 text-right text-[1.02rem] leading-relaxed italic opacity-70">{ps}</p> : null}
+          id={`gift-letter-${section.id}`}
+          aria-hidden={!opened}
+          className={cn(
+            'grid transition-[grid-template-rows,opacity,transform] duration-700 ease-[cubic-bezier(.2,.75,.25,1)]',
+            opened ? 'mt-10 translate-y-0 grid-rows-[1fr] opacity-100' : 'translate-y-5 grid-rows-[0fr] opacity-0',
+          )}
+        >
+          <div className="overflow-hidden">
+            <article className="gift-paper relative mx-auto overflow-hidden rounded-[1.8rem] px-6 py-10 text-left shadow-[0_50px_100px_-45px_rgba(0,0,0,0.7)] sm:rounded-[2.2rem] sm:px-14 sm:py-14">
+              <div
+                aria-hidden
+                className="pointer-events-none absolute inset-3 rounded-[1.4rem] border sm:inset-4 sm:rounded-[1.8rem]"
+                style={{ borderColor: 'color-mix(in srgb, currentColor 18%, transparent)' }}
+              />
+              <div className="relative">
+                <div aria-hidden className="mb-6 h-px w-14" style={{ background: 'color-mix(in srgb, currentColor 30%, transparent)' }} />
+                <p className="gift-prose text-[1rem] leading-[1.95] whitespace-pre-line opacity-90 text-pretty sm:text-[1.04rem]">{body}</p>
+                {signature ? (
+                  <p className="gift-display mt-9 text-right text-[1.5rem] leading-[1.3] font-medium whitespace-pre-line sm:text-[1.75rem]">{signature}</p>
+                ) : null}
+                {ps ? <p className="gift-display mt-4 text-right text-[1.02rem] leading-relaxed italic opacity-70">{ps}</p> : null}
+              </div>
+            </article>
+          </div>
         </div>
-      </article>
+      </div>
     </Reveal>
   )
 }

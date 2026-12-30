@@ -358,6 +358,13 @@ export async function uploadExperienceMediaAction(
     if (!(file instanceof File)) throw new InputError('Choose a file to upload.')
     const hintRaw = formData.get('kind')
     const hint: MediaKind = hintRaw === 'video' || hintRaw === 'audio' ? hintRaw : 'image'
+    const existingMedia = await listGiftMedia(experience.id)
+    if (hint === 'image' && existingMedia.filter((item) => item.kind === 'image').length >= 10) {
+      throw new InputError('This gift is limited to 10 photos. Remove a photo before adding another.')
+    }
+    if (hint === 'video' && existingMedia.some((item) => item.kind === 'video')) {
+      throw new InputError('This gift can have only one video. Remove the existing video before adding another.')
+    }
     const stored = await storeGiftUpload(file, hint)
     const item = await addGiftMedia({
       experienceId: experience.id,
