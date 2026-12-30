@@ -21,7 +21,7 @@ type CommonProps = {
 /* Quiz                                                                        */
 /* -------------------------------------------------------------------------- */
 
-export function GiftQuiz({ section, questions, vars }: CommonProps & { questions: GiftQuestionItem[] }) {
+export function GiftQuiz({ section, questions, vars, onComplete }: CommonProps & { questions: GiftQuestionItem[]; onComplete?: () => void }) {
   const content = section.content
   const anim = animationOf(section)
   const { recordQuizResult, submitAnswer } = useGiftVisitor()
@@ -74,6 +74,7 @@ export function GiftQuiz({ section, questions, vars }: CommonProps & { questions
         recordQuizResult(finalScore, total)
       }
       setPhase('result')
+      onComplete?.()
       return
     }
     setCurrent((value) => value + 1)
@@ -266,7 +267,7 @@ export function GiftQuiz({ section, questions, vars }: CommonProps & { questions
 /* Riddles                                                                     */
 /* -------------------------------------------------------------------------- */
 
-export function GiftRiddles({ section, questions, vars }: CommonProps & { questions: GiftQuestionItem[] }) {
+export function GiftRiddles({ section, questions, vars, onComplete }: CommonProps & { questions: GiftQuestionItem[]; onComplete?: () => void }) {
   const content = section.content
   const anim = animationOf(section)
   const { preview, submitAnswer } = useGiftVisitor()
@@ -313,6 +314,7 @@ export function GiftRiddles({ section, questions, vars }: CommonProps & { questi
     if (status !== 'correct' && status !== 'wrong') return
     if (isLast) {
       setPhase('result')
+      onComplete?.()
       return
     }
     setCurrent((value) => value + 1)

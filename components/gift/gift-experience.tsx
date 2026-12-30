@@ -4,13 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import {
   ArrowRight,
-  ChevronLeft,
-  List,
   Loader2,
   Music2,
   Pause,
   Volume2,
-  X,
 } from 'lucide-react'
 
 import { GiftFilm } from '@/components/gift/gift-film'
@@ -44,7 +41,6 @@ import {
   themeCssVars,
   type SectionType,
 } from '@/lib/gift-content'
-import { cn } from '@/lib/utils'
 
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                     */
@@ -85,7 +81,8 @@ function SectionBody({
   detail,
   vars,
   onContinue,
-}: SectionProps & { onContinue: () => void }) {
+  onComplete,
+}: SectionProps & { onContinue: () => void; onComplete: () => void }) {
   const common: SectionProps = { section, detail, vars }
   const type: SectionType = section.type
   switch (type) {
@@ -119,6 +116,7 @@ function SectionBody({
           key={`quiz-${section.id}-${detail.questions.filter((question) => question.kind === 'quiz').map((question) => question.id).join(',')}`}
           {...common}
           questions={detail.questions.filter((question) => question.active && question.kind === 'quiz')}
+          onComplete={onComplete}
         />
       )
     case 'riddles':
@@ -127,6 +125,7 @@ function SectionBody({
           key={`riddles-${section.id}-${detail.questions.filter((question) => question.kind === 'riddle').map((question) => question.id).join(',')}`}
           {...common}
           questions={detail.questions.filter((question) => question.active && question.kind === 'riddle')}
+          onComplete={onComplete}
         />
       )
     default:
@@ -193,11 +192,28 @@ function GiftStage({
   const [name, setName] = useState('')
   const [coverError, setCoverError] = useState<string | null>(null)
   const [entering, setEntering] = useState(false)
-  const [contentsOpen, setContentsOpen] = useState(false)
-  const [activeId, setActiveId] = useState<string | null>(visibleSections[0]?.id ?? null)
+  const [completedSectionIds, setCompletedSectionIds] = useState<string[]>([])
+  const [readySectionIds, setReadySectionIds] = useState<string[]>([])
+  const journeyStorageKey = `everlight.gift.${experience.slug}.${visitor?.id ?? 'visitor'}.journey`
+  const currentSection = visibleSections.find((section) => !completedSectionIds.includes(section.id)) ?? null
   const completedRef = useRef(false)
   const autoEnteredRef = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
+
+  // Restore the visitor's completed chapters for this experience.
+  useEffect(() => {
+    if (!visitor || preview) return
+    try {
+      const raw = window.localStorage.getItem(journeyStorageKey)
+      const parsed = raw ? JSON.parse(raw) : []
+      if (Array.isArray(parsed)) {
+        const valid = parsed.filter((id): id is string => typeof id === 'string' && visibleSections.some((section) => section.id === id))
+        setCompletedSectionIds(valid)
+      }
+    } catch {
+      setCompletedSectionIds([])
+    }
+  }, [journeyStorageKey, preview, visitor, visibleSections])
 
   // In the admin preview we skip the name gate so the whole journey is visible immediately.
   useEffect(() => {
@@ -206,53 +222,28 @@ function GiftStage({
     void enter(experience.preferredName || 'Guest')
   }, [enter, experience.preferredName, preview, ready, visitor])
 
-  // Track the section in the middle of the viewport; reaching the closing message completes the gift.
-  useEffect(() => {
-    if (!visitor) return
-    const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-section-id]'))
-    if (nodes.length === 0) return
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue
-          const id = entry.target.getAttribute('data-section-id')
-          if (id) setActiveId(id)
-          if (entry.target.getAttribute('data-section-type') === 'closing' && !completedRef.current) {
-            completedRef.current = true
-            void markCompleted()
-          }
-        }
-      },
-      { rootMargin: '-42% 0px -48% 0px', threshold: 0 },
-    )
-    nodes.forEach((node) => observer.observe(node))
-    return () => observer.disconnect()
-  }, [markCompleted, visibleSections, visitor])
-
-  useEffect(() => {
-    if (!contentsOpen) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setContentsOpen(false)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [contentsOpen])
-
-  const scrollToSection = useCallback((id: string) => {
-    const node = document.getElementById(`gift-section-${id}`)
-    if (node) node.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    setContentsOpen(false)
-  }, [])
-
   const continueAfter = useCallback(
     (currentId: string) => {
-      const index = visibleSections.findIndex((section) => section.id === currentId)
-      const next = visibleSections[index + 1]
-      if (next) scrollToSection(next.id)
-      else window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' })
+      setCompletedSectionIds((previous) => {
+        const next = previous.includes(currentId) ? previous : [...previous, currentId]
+        try { window.localStorage.setItem(journeyStorageKey, JSON.stringify(next)) } catch { /* storage may be unavailable */ }
+        return next
+      })
+      setReadySectionIds((previous) => previous.filter((id) => id !== currentId))
+      if (visibleSections.find((section) => section.id === currentId)?.type === 'closing') {
+        if (!completedRef.current) {
+          completedRef.current = true
+          void markCompleted()
+        }
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' })
     },
-    [scrollToSection, visibleSections],
+    [journeyStorageKey, markCompleted, visibleSections],
   )
+
+  const unlockContinue = useCallback((sectionId: string) => {
+    setReadySectionIds((previous) => previous.includes(sectionId) ? previous : [...previous, sectionId])
+  }, [])
 
   async function handleEnter(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -412,9 +403,9 @@ function GiftStage({
 
   const currentTrack = audio.tracks.find((track) => track.type === audio.activeType) ?? audio.tracks.find((track) => track.type === 'welcome') ?? audio.tracks[0]
   const soundOn = audio.playing
-  const activeIndex = visibleSections.findIndex((section) => section.id === activeId)
-  const previous = activeIndex > 0 ? visibleSections[activeIndex - 1] : null
-  const next = activeIndex >= 0 && activeIndex < visibleSections.length - 1 ? visibleSections[activeIndex + 1] : null
+  const journeySections = preview ? visibleSections : currentSection ? [currentSection] : []
+  const currentIsInteractive = currentSection ? ['quiz', 'riddles', 'film'].includes(currentSection.type) : false
+  const canContinue = Boolean(currentSection && (!currentIsInteractive || readySectionIds.includes(currentSection.id)))
 
   return (
     <div className="gift-root" style={style} data-animation={theme.animation}>
@@ -463,69 +454,15 @@ function GiftStage({
                 </span>
               </button>
             ) : null}
-            <button
-              type="button"
-              onClick={() => setContentsOpen((open) => !open)}
-              aria-expanded={contentsOpen}
-              aria-controls="gift-contents"
-              className="inline-flex h-10 items-center gap-2 rounded-full border border-[var(--g-line)] bg-[color-mix(in_srgb,var(--g-bg)_60%,transparent)] px-3.5 text-[0.6rem] font-semibold tracking-[0.14em] uppercase transition-colors hover:border-[var(--g-accent)]"
-            >
-              <List className="size-3.5 text-[var(--g-accent)]" aria-hidden />
-              Contents
-            </button>
+
           </div>
         </div>
 
-        {contentsOpen ? (
-          <>
-            <button
-              type="button"
-              aria-label="Close contents"
-              className="fixed inset-0 top-16 cursor-default bg-black/30"
-              style={{ zIndex: -1 }}
-              onClick={() => setContentsOpen(false)}
-            />
-            <nav
-              id="gift-contents"
-              aria-label="Gift chapters"
-              className="absolute top-[calc(100%+0.6rem)] right-4 left-4 mx-auto max-h-[70vh] max-w-md overflow-y-auto rounded-[1.4rem] p-2 shadow-2xl sm:right-8 sm:left-auto sm:w-80"
-              style={{ background: 'var(--g-surface)', border: '1px solid var(--g-line)' }}
-            >
-              <div className="flex items-center justify-between px-3 pt-2 pb-1.5">
-                <p className="gift-eyebrow text-[0.52rem] opacity-60">Chapters of this gift</p>
-                <button type="button" onClick={() => setContentsOpen(false)} aria-label="Close contents" className="grid size-7 place-items-center rounded-full opacity-60 hover:opacity-100">
-                  <X className="size-3.5" aria-hidden />
-                </button>
-              </div>
-              <ol className="grid gap-0.5">
-                {visibleSections.map((section, index) => {
-                  const active = section.id === activeId
-                  return (
-                    <li key={section.id}>
-                      <button
-                        type="button"
-                        onClick={() => scrollToSection(section.id)}
-                        aria-current={active ? 'true' : undefined}
-                        className={cn(
-                          'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors',
-                          active ? 'bg-[var(--g-accent-soft)] text-[var(--g-accent)]' : 'hover:bg-[color-mix(in_srgb,var(--g-ink)_7%,transparent)]',
-                        )}
-                      >
-                        <span className="gift-display w-6 shrink-0 text-[0.95rem] opacity-60 tabular-nums">{String(index + 1).padStart(2, '0')}</span>
-                        <span className="min-w-0 flex-1 truncate text-[0.86rem] font-semibold">{sectionLabel(section)}</span>
-                        {active ? <span aria-hidden className="size-1.5 rounded-full bg-[var(--g-accent)]" /> : null}
-                      </button>
-                    </li>
-                  )
-                })}
-              </ol>
-            </nav>
-          </>
-        ) : null}
+
       </header>
 
       <main className="relative z-10">
-        {visibleSections.map((section) => {
+        {journeySections.map((section) => {
           if (section.type === 'film') {
             return (
               <GiftFilm
@@ -534,15 +471,26 @@ function GiftStage({
                 detail={detail}
                 vars={vars}
                 onContinue={() => continueAfter(section.id)}
+                onFilmComplete={() => unlockContinue(section.id)}
               />
             )
           }
           return (
             <GiftSectionShell key={section.id} section={section} layout={theme.layout}>
-              <SectionBody section={section} detail={detail} vars={vars} onContinue={() => continueAfter(section.id)} />
+              <SectionBody section={section} detail={detail} vars={vars} onContinue={() => continueAfter(section.id)} onComplete={() => unlockContinue(section.id)} />
             </GiftSectionShell>
           )
         })}
+
+        {!preview && visibleSections.length > 0 && !currentSection ? (
+          <div className="flex min-h-[75svh] items-center justify-center px-5 text-center">
+            <div className="max-w-xl">
+              <p className="gift-eyebrow opacity-70">A journey completed</p>
+              <h2 className="gift-display mt-4 text-[clamp(2.2rem,5vw,3.6rem)] leading-tight font-medium">Thank you for being part of this memory.</h2>
+              <p className="mt-4 text-[0.98rem] leading-relaxed opacity-70">You have reached the end of this gift.</p>
+            </div>
+          </div>
+        ) : null}
 
         {visibleSections.length === 0 ? (
           <div className="flex min-h-[70svh] items-center justify-center px-5 text-center">
@@ -557,15 +505,14 @@ function GiftStage({
 
       <div className="relative z-10 border-t border-[var(--g-line)] bg-[var(--g-bg)]">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 py-6 sm:px-8">
-          <button type="button" onClick={() => previous && scrollToSection(previous.id)} disabled={!previous} className="gift-btn-ghost" aria-label={previous ? `Previous chapter: ${sectionLabel(previous)}` : 'First chapter'}>
-            <ChevronLeft className="size-3.5" aria-hidden />
-            Previous
-          </button>
+          <span className="gift-eyebrow text-[0.52rem] opacity-55">{currentSection ? `Chapter ${visibleSections.findIndex((item) => item.id === currentSection.id) + 1} of ${visibleSections.length}` : 'Journey complete'}</span>
           <p className="gift-display hidden text-center text-[1.02rem] italic opacity-60 sm:block">Made with love for {experience.preferredName}</p>
-          <button type="button" onClick={() => next && scrollToSection(next.id)} disabled={!next} className="gift-btn-ghost" aria-label={next ? `Next chapter: ${sectionLabel(next)}` : 'Last chapter'}>
-            {next ? 'Next chapter' : 'The end'}
-            <ArrowRight className="size-3.5" aria-hidden />
-          </button>
+          {currentSection ? (
+            <button type="button" onClick={() => continueAfter(currentSection.id)} disabled={!canContinue} className="gift-btn disabled:cursor-not-allowed disabled:opacity-40">
+              {currentSection.type === 'closing' ? 'Finish the gift' : currentIsInteractive ? 'Continue' : 'Continue'}
+              <ArrowRight className="size-3.5" aria-hidden />
+            </button>
+          ) : <span className="gift-eyebrow text-[0.52rem] opacity-55">Thank you for visiting</span>}
         </div>
         <footer className="mx-auto w-full max-w-6xl px-5 pb-10 text-center sm:px-8">
           <p className="gift-eyebrow text-[0.52rem] opacity-45">
