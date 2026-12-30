@@ -63,29 +63,10 @@ export function GiftFilm({
 
   const sceneDuration = Math.min(20, Math.max(3, typeof config.sceneDuration === 'number' ? config.sceneDuration : 6))
   const transition: FilmTransition = config.transition === 'slide' || config.transition === 'zoom' ? config.transition : 'fade'
-  const fallbackLayout: FilmLayout =
-    config.layout === 'polaroid' || config.layout === 'strip' || config.layout === 'collage' || config.layout === 'split'
-      ? config.layout
-      : 'full'
-
-  const scenes = useMemo<FilmScene[]>(() => {
-    const explicit = filmScenesOf(content).filter((scene) => scene.mediaKind === 'quote' || Boolean(scene.mediaUrl))
-    if (explicit.length > 0) return explicit
-    return detail.media
-      .filter((item) => item.kind === 'image')
-      .map((item) => ({
-        id: item.id,
-        mediaUrl: item.url,
-        mediaKind: 'image' as const,
-        layout: fallbackLayout,
-        eyebrow: '',
-        title: item.caption || '',
-        caption: item.description || '',
-        verse: '',
-        reference: '',
-        duration: null,
-      }))
-  }, [content, detail.media, fallbackLayout])
+  const scenes = useMemo<FilmScene[]>(
+    () => filmScenesOf(content).filter((scene) => scene.mediaKind === 'quote' || Boolean(scene.mediaUrl)),
+    [content],
+  )
 
   const firstScene = scenes[0]
   const firstImage = scenes.find((scene) => scene.mediaKind === 'image' && scene.mediaUrl)?.mediaUrl ?? ''
@@ -394,7 +375,7 @@ export function GiftFilm({
         {/* Scene layers */}
         {scenes.map((item, itemIndex) => {
           const active = itemIndex === index
-          const itemLayout = layoutFor(item, fallbackLayout)
+          const itemLayout = layoutFor(item, 'full')
           if (item.mediaKind === 'video' && !active) return null
           return (
             <div

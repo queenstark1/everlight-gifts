@@ -1,3 +1,4 @@
+
 'use client'
 
 import { useMemo, useState } from 'react'
@@ -29,6 +30,7 @@ import {
   duplicateExperienceSectionAction,
   reorderExperienceSectionsAction,
   updateExperienceSectionAction,
+  uploadExperienceMediaAction,
 } from '@/lib/actions/gifts'
 import {
   FILM_LAYOUT_OPTIONS,
@@ -75,6 +77,7 @@ export function MemoriesItemsEditor({
   function update(index: number, patch: Partial<MemoryItem>) {
     onChange(items.map((item, i) => (i === index ? { ...item, ...patch } : item)))
   }
+
   function move(index: number, direction: -1 | 1) {
     const target = index + direction
     if (target < 0 || target >= items.length) return
@@ -129,6 +132,7 @@ export function MemoriesItemsEditor({
                   </button>
                 </div>
               </div>
+
               <div className="grid gap-3 sm:grid-cols-2">
                 <TextField label="Title" value={item.title} maxLength={120} onChange={(event) => update(index, { title: event.target.value })} placeholder="The day we met" />
                 <TextField label="Date or label" value={item.dateLabel} maxLength={40} onChange={(event) => update(index, { dateLabel: event.target.value })} placeholder="Summer 2019" />
@@ -141,6 +145,7 @@ export function MemoriesItemsEditor({
                   placeholder="What happened, and why do you still think about it?"
                   className="sm:col-span-2"
                 />
+
                 <div className="sm:col-span-2">
                   <label htmlFor={`memory-image-${item.id}`} className="field-label">
                     Attached photo (optional)
@@ -195,10 +200,12 @@ export function FilmScenesEditor({
   scenes,
   media,
   onChange,
+  onUploadImage,
 }: {
   scenes: FilmScene[]
   media: AdminMediaItem[]
   onChange: (next: FilmScene[]) => void
+  onUploadImage?: (file: File) => Promise<AdminMediaItem | null>
 }) {
   const images = media.filter((item) => item.kind === 'image')
   const videos = media.filter((item) => item.kind === 'video')
@@ -207,6 +214,7 @@ export function FilmScenesEditor({
   function update(index: number, patch: Partial<FilmScene>) {
     onChange(scenes.map((scene, i) => (i === index ? { ...scene, ...patch } : scene)))
   }
+
   function move(index: number, direction: -1 | 1) {
     const target = index + direction
     if (target < 0 || target >= scenes.length) return
@@ -217,10 +225,12 @@ export function FilmScenesEditor({
 
   function changeLayout(index: number, layout: FilmLayout) {
     const scene = scenes[index]
+
     if (layout === 'quote') {
       update(index, { layout, mediaKind: 'quote' })
       return
     }
+
     if (layout === 'video') {
       const video = videos[0]
       update(index, {
@@ -230,8 +240,10 @@ export function FilmScenesEditor({
       })
       return
     }
+
     const current = visualMedia.find((item) => item.url === scene.mediaUrl)
     const fallback = current ?? images[0] ?? videos[0]
+
     update(index, {
       layout,
       mediaUrl: fallback?.url ?? '',
@@ -241,17 +253,28 @@ export function FilmScenesEditor({
 
   function changeMedia(index: number, url: string) {
     const scene = scenes[index]
+
     if (!url) {
-      update(index, { mediaUrl: '', mediaKind: scene.layout === 'quote' ? 'quote' : scene.mediaKind === 'video' ? 'image' : scene.mediaKind })
+      update(index, {
+        mediaUrl: '',
+        mediaKind: scene.layout === 'quote' ? 'quote' : scene.mediaKind === 'video' ? 'image' : scene.mediaKind,
+      })
       return
     }
+
     const item = visualMedia.find((entry) => entry.url === url)
     if (!item) return
+
     const nextKind = item.kind === 'video' ? 'video' : 'image'
+
     update(index, {
       mediaUrl: url,
       mediaKind: nextKind,
-      layout: nextKind === 'video' && scene.layout !== 'quote' ? 'video' : scene.layout === 'video' && nextKind === 'image' ? 'full' : scene.layout,
+      layout: nextKind === 'video' && scene.layout !== 'quote'
+        ? 'video'
+        : scene.layout === 'video' && nextKind === 'image'
+          ? 'full'
+          : scene.layout,
     })
   }
 
@@ -264,10 +287,36 @@ export function FilmScenesEditor({
         <div>
           <p className="text-sm font-semibold text-ink">Film scenes</p>
           <p className="mt-0.5 max-w-xl text-xs leading-relaxed text-muted-foreground">
-            Arrange the scenes of this recipient’s film. Each scene can use a photo, a video or a full-screen quotation, with its own layout and duration. Leave the list empty and the film is built automatically from every photo in this gift.
+            Arrange this recipient’s film. Upload a photo specifically for the film or choose existing media for each scene. Each scene can use a photo, video or full-screen quotation.
           </p>
         </div>
+
         <div className="flex flex-wrap gap-2">
+          {onUploadImage ? (
+            <label className="btn-line min-h-8 cursor-pointer px-3 py-1.5 text-xs">
+              <Plus className="size-3.5" aria-hidden />
+              Upload Film photo
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                className="sr-only"
+                onChange={async (event) => {
+                  const input = event.currentTarget
+                  const file = input.files?.[0]
+                  if (!file) return
+
+                  const item = await onUploadImage(file)
+
+                  if (item) {
+                    onChange([...scenes, sceneForMedia(item)])
+                  }
+
+                  input.value = ''
+                }}
+              />
+            </label>
+          ) : null}
+
           <button
             type="button"
             className="btn-line min-h-8 px-3 py-1.5 text-xs"
@@ -277,6 +326,7 @@ export function FilmScenesEditor({
             <Plus className="size-3.5" aria-hidden />
             Add scene
           </button>
+
           <button
             type="button"
             className="btn-line min-h-8 px-3 py-1.5 text-xs"
@@ -301,6 +351,7 @@ export function FilmScenesEditor({
             <Sparkles className="size-3.5" aria-hidden />
             Add quotation scene
           </button>
+
           {unusedImages.length > 0 ? (
             <button
               type="button"
@@ -317,8 +368,8 @@ export function FilmScenesEditor({
       {scenes.length === 0 ? (
         <p className="mt-4 rounded-lg border border-dashed border-border bg-card px-4 py-5 text-center text-xs leading-relaxed text-muted-foreground">
           {images.length === 0
-            ? 'Upload photos or videos in the Media tab, then add the first scene here.'
-            : `No scenes yet — the film will play automatically using all ${images.length} photo${images.length === 1 ? '' : 's'} as full-screen scenes. Add a scene to customise it, or use “Add unused photos”.`}
+            ? 'Upload a Film photo above or choose existing media, then add the first scene.'
+            : `You have ${images.length} available photo${images.length === 1 ? '' : 's'}. Add a Film scene and choose which photo or video should appear in it.`}
         </p>
       ) : (
         <ol className="mt-4 space-y-4">
@@ -326,6 +377,7 @@ export function FilmScenesEditor({
             const isQuote = scene.layout === 'quote'
             const isVideo = scene.layout === 'video'
             const mediaOptions = isQuote ? images : isVideo ? videos : visualMedia
+
             return (
               <li key={scene.id} className="rounded-xl border border-border bg-card p-3.5">
                 <div className="mb-3 flex items-center justify-between gap-2">
@@ -361,6 +413,7 @@ export function FilmScenesEditor({
                       ))}
                     </select>
                   </div>
+
                   <div>
                     <label htmlFor={`scene-media-${scene.id}`} className="field-label">
                       {isQuote ? 'Background photo (optional)' : isVideo ? 'Video' : 'Photo or video'}
@@ -381,13 +434,14 @@ export function FilmScenesEditor({
                     </select>
                     {!isQuote && mediaOptions.length === 0 ? (
                       <p className="field-hint">
-                        {isVideo ? 'Upload a video in the Media tab (or pick another layout).' : 'Upload a photo in the Media tab first.'}
+                        {isVideo ? 'Upload a video in the Media tab (or pick another layout).' : 'Upload a photo above or choose existing media.'}
                       </p>
                     ) : null}
                   </div>
 
                   <TextField label="Eyebrow (small label)" value={scene.eyebrow} maxLength={60} onChange={(event) => update(index, { eyebrow: event.target.value })} placeholder="December · At home" />
                   <TextField label="Title" value={scene.title} maxLength={140} onChange={(event) => update(index, { title: event.target.value })} placeholder="Every seat had a story" />
+
                   <TextAreaField
                     label={isQuote ? 'Caption (optional)' : 'Caption'}
                     value={scene.caption}
@@ -397,6 +451,7 @@ export function FilmScenesEditor({
                     placeholder="A line or two about this moment."
                     className="sm:col-span-2"
                   />
+
                   <TextAreaField
                     label={isQuote ? 'Quotation or verse' : 'Verse overlay (optional)'}
                     value={scene.verse}
@@ -405,6 +460,7 @@ export function FilmScenesEditor({
                     onChange={(event) => update(index, { verse: event.target.value })}
                     placeholder={isQuote ? 'The words that fill the screen.' : 'A verse or quotation shown over the photo.'}
                   />
+
                   <div className="space-y-3">
                     <TextField label="Reference" value={scene.reference} maxLength={100} onChange={(event) => update(index, { reference: event.target.value })} placeholder="1 Corinthians 13:13" />
                     <TextField
@@ -427,6 +483,90 @@ export function FilmScenesEditor({
           })}
         </ol>
       )}
+    </div>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/* Gallery media                                                               */
+/* -------------------------------------------------------------------------- */
+
+export function GalleryMediaEditor({
+  media,
+  mediaIds,
+  onChange,
+  onUploadImage,
+}: {
+  media: AdminMediaItem[]
+  mediaIds: string[]
+  onChange: (next: string[]) => void
+  onUploadImage: (file: File) => Promise<AdminMediaItem | null>
+}) {
+  const images = media.filter((item) => item.kind === 'image')
+  const selected = new Set(mediaIds)
+
+  function toggle(id: string) {
+    onChange(selected.has(id) ? mediaIds.filter((value) => value !== id) : [...mediaIds, id])
+  }
+
+  return (
+    <div className="rounded-xl border border-border bg-muted/25 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-ink">Gallery photos</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+            Select the photos that belong in this Gallery. Film scenes use their own selections and will not be added here automatically.
+          </p>
+        </div>
+
+        <label className="btn-line min-h-8 cursor-pointer px-3 py-1.5 text-xs">
+          <Plus className="size-3.5" aria-hidden />
+          Upload Gallery photo
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+            className="sr-only"
+            onChange={async (event) => {
+              const input = event.currentTarget
+              const file = input.files?.[0]
+              if (!file) return
+
+              const item = await onUploadImage(file)
+
+              if (item) {
+                onChange([...mediaIds, item.id])
+              }
+
+              input.value = ''
+            }}
+          />
+        </label>
+      </div>
+
+      {images.length === 0 ? (
+        <p className="mt-4 rounded-lg border border-dashed border-border bg-card px-4 py-5 text-center text-xs text-muted-foreground">
+          No photos uploaded yet. Upload a Gallery photo above to begin.
+        </p>
+      ) : (
+        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          {images.map((image) => (
+            <label key={image.id} className="flex cursor-pointer items-center gap-3 rounded-lg border border-border bg-card p-3 text-xs">
+              <input
+                type="checkbox"
+                checked={selected.has(image.id)}
+                onChange={() => toggle(image.id)}
+                className="size-4 shrink-0 accent-current"
+              />
+              <span className="min-w-0 flex-1 truncate">{image.caption || image.originalName}</span>
+              <span className="text-muted-foreground">{selected.has(image.id) ? 'Included' : 'Not included'}</span>
+            </label>
+          ))}
+        </div>
+      )}
+
+      <p className="mt-3 text-[0.68rem] text-muted-foreground">
+        {mediaIds.length} photo{mediaIds.length === 1 ? '' : 's'} selected for this Gallery.
+      </p>
     </div>
   )
 }
@@ -456,8 +596,38 @@ export function SectionsEditor({
   const [saving, setSaving] = useState(false)
   const [dragId, setDragId] = useState<string | null>(null)
   const [dragOverId, setDragOverId] = useState<string | null>(null)
+  const [mediaItems, setMediaItems] = useState<AdminMediaItem[]>(media)
 
-  const images = useMemo(() => media.filter((item) => item.kind === 'image'), [media])
+  const images = useMemo(() => mediaItems.filter((item) => item.kind === 'image'), [mediaItems])
+
+  async function uploadImage(file: File): Promise<AdminMediaItem | null> {
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('kind', 'image')
+
+    try {
+      const result = await uploadExperienceMediaAction(experienceId, formData)
+
+      if (!result.ok) {
+        toast.error(result.error)
+        return null
+      }
+
+      if (!result.data?.item) {
+        toast.error('The upload completed without returning a media item.')
+        return null
+      }
+
+      const item = result.data.item as AdminMediaItem
+      setMediaItems((previous) => [...previous, item])
+      router.refresh()
+      toast.success(`${item.originalName} uploaded.`)
+      return item
+    } catch {
+      toast.error('Upload failed. Please try again.')
+      return null
+    }
+  }
 
   function patchDraft(patch: Partial<Draft>) {
     setDraft((current) => (current ? { ...current, ...patch } : current))
@@ -471,9 +641,23 @@ export function SectionsEditor({
       setDirty(false)
       return
     }
+
     setOpenId(section.id)
-    setDraft({ title: section.title, content: cloneContent(section.content), config: cloneConfig(section.config) })
-    setDirty(false)
+
+    const config = cloneConfig(section.config)
+    const needsGallerySelection = section.type === 'gallery' && !Array.isArray(config.mediaIds)
+
+    if (needsGallerySelection) {
+      config.mediaIds = mediaItems.filter((item) => item.kind === 'image').map((item) => item.id)
+    }
+
+    setDraft({
+      title: section.title,
+      content: cloneContent(section.content),
+      config,
+    })
+
+    setDirty(needsGallerySelection)
   }
 
   function persistOrder(next: AdminSectionItem[], previous: AdminSectionItem[]) {
@@ -498,9 +682,11 @@ export function SectionsEditor({
   function move(index: number, direction: -1 | 1) {
     const target = index + direction
     if (target < 0 || target >= sections.length) return
+
     const previous = sections
     const next = [...sections]
     ;[next[index], next[target]] = [next[target], next[index]]
+
     setSections(next)
     persistOrder(next, previous)
   }
@@ -511,28 +697,37 @@ export function SectionsEditor({
       setDragOverId(null)
       return
     }
+
     const from = sections.findIndex((section) => section.id === dragId)
     const to = sections.findIndex((section) => section.id === targetId)
+
     setDragId(null)
     setDragOverId(null)
+
     if (from < 0 || to < 0) return
+
     const previous = sections
     const next = [...sections]
     const [moved] = next.splice(from, 1)
     next.splice(to, 0, moved)
+
     setSections(next)
     persistOrder(next, previous)
   }
 
   async function addSection(type: SectionType) {
     setAdding(type)
+
     try {
       const result = await createExperienceSectionAction(experienceId, type)
+
       if (!result.ok) {
         toast.error(result.error)
         return
       }
+
       const created = result.data?.section
+
       if (created) {
         const section: AdminSectionItem = {
           id: created.id,
@@ -543,11 +738,17 @@ export function SectionsEditor({
           position: created.position,
           active: created.active,
         }
+
         setSections((previous) => [...previous, section])
         setAddOpen(false)
         setOpenId(section.id)
-        setDraft({ title: section.title, content: cloneContent(section.content), config: cloneConfig(section.config) })
+        setDraft({
+          title: section.title,
+          content: cloneContent(section.content),
+          config: cloneConfig(section.config),
+        })
         setDirty(false)
+
         toast.success(result.message ?? 'Section added.')
         router.refresh()
       }
@@ -560,17 +761,21 @@ export function SectionsEditor({
 
   async function save() {
     if (!openId || !draft || saving) return
+
     setSaving(true)
+
     try {
       const result = await updateExperienceSectionAction(experienceId, openId, {
         title: draft.title,
         content: draft.content,
         config: draft.config,
       })
+
       if (!result.ok) {
         toast.error(result.error)
         return
       }
+
       setSections((previous) =>
         previous.map((section) =>
           section.id === openId
@@ -578,6 +783,7 @@ export function SectionsEditor({
             : section,
         ),
       )
+
       setDirty(false)
       toast.success('Section saved.')
       router.refresh()
@@ -591,14 +797,20 @@ export function SectionsEditor({
   async function toggleActive(section: AdminSectionItem) {
     const previous = sections
     const nextActive = !section.active
-    setSections((current) => current.map((entry) => (entry.id === section.id ? { ...entry, active: nextActive } : entry)))
+
+    setSections((current) =>
+      current.map((entry) => (entry.id === section.id ? { ...entry, active: nextActive } : entry)),
+    )
+
     try {
       const result = await updateExperienceSectionAction(experienceId, section.id, { active: nextActive })
+
       if (!result.ok) {
         setSections(previous)
         toast.error(result.error)
         return
       }
+
       toast.success(nextActive ? 'Section shown in the gift.' : 'Section hidden from the gift.')
       router.refresh()
     } catch {
@@ -610,12 +822,15 @@ export function SectionsEditor({
   async function duplicate(section: AdminSectionItem) {
     try {
       const result = await duplicateExperienceSectionAction(experienceId, section.id)
+
       if (!result.ok) {
         toast.error(result.error)
         return
       }
+
       const created = result.data?.section
       if (!created) return
+
       const copy: AdminSectionItem = {
         id: created.id,
         type: created.type,
@@ -625,10 +840,12 @@ export function SectionsEditor({
         position: created.position,
         active: created.active,
       }
+
       const previous = sections
       const index = sections.findIndex((entry) => entry.id === section.id)
       const next = [...sections]
       next.splice(index + 1, 0, copy)
+
       setSections(next)
       persistOrder(next, previous)
       toast.success('Section duplicated.')
@@ -640,16 +857,20 @@ export function SectionsEditor({
   async function remove(section: AdminSectionItem) {
     try {
       const result = await deleteExperienceSectionAction(experienceId, section.id)
+
       if (!result.ok) {
         toast.error(result.error)
         return
       }
+
       setSections((previous) => previous.filter((entry) => entry.id !== section.id))
+
       if (openId === section.id) {
         setOpenId(null)
         setDraft(null)
         setDirty(false)
       }
+
       toast.success('Section removed.')
       router.refresh()
     } catch {
@@ -682,10 +903,12 @@ export function SectionsEditor({
               <X className="size-4" aria-hidden />
             </button>
           </div>
+
           <ul className="mt-4 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
             {SECTION_TYPES.map((type) => {
               const def = SECTION_DEFS[type]
               const busy = adding === type
+
               return (
                 <li key={type}>
                   <button
@@ -725,6 +948,7 @@ export function SectionsEditor({
           {sections.map((section, index) => {
             const def = SECTION_DEFS[section.type]
             const open = openId === section.id
+
             return (
               <li
                 key={section.id}
@@ -761,7 +985,9 @@ export function SectionsEditor({
                   <span className="grid cursor-grab place-items-center px-0.5 text-muted-foreground active:cursor-grabbing" title="Drag to reorder" aria-hidden>
                     <GripVertical className="size-4" />
                   </span>
+
                   <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-muted text-[0.66rem] font-bold text-muted-foreground tabular-nums">{index + 1}</span>
+
                   <button
                     type="button"
                     onClick={() => openSection(section)}
@@ -776,6 +1002,7 @@ export function SectionsEditor({
                       {section.type === 'film' ? ' · scenes in the Film tab' : ''}
                     </span>
                   </button>
+
                   <div className="flex shrink-0 items-center gap-1">
                     <button type="button" className="icon-btn size-8" aria-label="Move section up" disabled={index === 0} onClick={() => move(index, -1)}>
                       <ArrowUp className="size-3.5" aria-hidden />
@@ -832,11 +1059,21 @@ export function SectionsEditor({
                       />
                     ) : null}
 
+                    {section.type === 'gallery' ? (
+                      <GalleryMediaEditor
+                        media={mediaItems}
+                        mediaIds={Array.isArray(draft.config.mediaIds) ? draft.config.mediaIds : []}
+                        onChange={(mediaIds) => patchDraft({ config: { ...draft.config, mediaIds } })}
+                        onUploadImage={uploadImage}
+                      />
+                    ) : null}
+
                     {section.type === 'film' ? (
                       <FilmScenesEditor
                         scenes={filmScenesOf(draft.content)}
-                        media={media}
+                        media={mediaItems}
                         onChange={(scenes) => patchDraft({ content: { ...draft.content, scenes } })}
+                        onUploadImage={uploadImage}
                       />
                     ) : null}
 
@@ -846,7 +1083,7 @@ export function SectionsEditor({
                         type={section.type}
                         config={draft.config}
                         onChange={(config) => patchDraft({ config })}
-                        media={media}
+                        media={mediaItems}
                       />
                     </div>
 
@@ -856,6 +1093,7 @@ export function SectionsEditor({
                           {saving ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
                           {saving ? 'Saving…' : 'Save changes'}
                         </button>
+
                         <button
                           type="button"
                           className="btn-line"
@@ -867,10 +1105,12 @@ export function SectionsEditor({
                         >
                           Close
                         </button>
+
                         <span className="text-xs text-muted-foreground" role="status">
                           {dirty ? 'Unsaved changes' : 'Everything here is saved'}
                         </span>
                       </div>
+
                       <ConfirmButton label="Delete section" confirmLabel="Tap again to delete" onConfirm={() => remove(section)} />
                     </div>
                   </div>

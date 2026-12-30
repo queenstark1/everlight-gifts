@@ -67,9 +67,8 @@ function sectionHasContent(section: GiftSectionItem, detail: GiftPublicDetail): 
     case 'countdown':
       return Boolean(asString(section.content.target))
     case 'film':
-      return (
-        filmScenesOf(section.content).some((scene) => scene.mediaKind === 'quote' || Boolean(scene.mediaUrl)) ||
-        detail.media.some((item) => item.kind === 'image')
+      return filmScenesOf(section.content).some(
+        (scene) => scene.mediaKind === 'quote' || Boolean(scene.mediaUrl),
       )
     default:
       return true
