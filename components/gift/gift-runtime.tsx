@@ -232,6 +232,7 @@ type AudioContextValue = {
   tracks: GiftMusicItem[]
   activeType: MusicType | null
   playing: boolean
+  needsGesture: boolean
   playType: (type: MusicType) => Promise<boolean>
   startPreferred: () => Promise<boolean>
   toggleType: (type: MusicType) => Promise<void>
@@ -250,8 +251,10 @@ export function GiftAudioProvider({ tracks, children }: { tracks: GiftMusicItem[
   const runRef = useRef(0)
   const fadeTimer = useRef<ReturnType<typeof setInterval> | null>(null)
   const pendingSeek = useRef<number>(0)
+
   const [activeType, setActiveType] = useState<MusicType | null>(null)
   const [playing, setPlaying] = useState(false)
+  const [needsGesture, setNeedsGesture] = useState(false)
 
   const clearFade = useCallback(() => {
     if (fadeTimer.current) {
@@ -269,12 +272,15 @@ export function GiftAudioProvider({ tracks, children }: { tracks: GiftMusicItem[
           resolve()
           return
         }
+
         const from = element.volume
         const startedAt = performance.now()
         const durationMs = seconds * 1000
+
         fadeTimer.current = setInterval(() => {
           const progress = Math.min(1, (performance.now() - startedAt) / durationMs)
           element.volume = clamp01(from + (target - from) * progress)
+
           if (progress >= 1) {
             clearFade()
             resolve()
@@ -287,26 +293,37 @@ export function GiftAudioProvider({ tracks, children }: { tracks: GiftMusicItem[
   const stop = useCallback(() => {
     runRef.current += 1
     clearFade()
+
     const element = audioRef.current
     if (element) element.pause()
+
     activeRef.current = null
     setActiveType(null)
     setPlaying(false)
+    setNeedsGesture(false)
   }, [clearFade])
 
   const playType = useCallback(
     async (type: MusicType): Promise<boolean> => {
       const element = audioRef.current
       const track = tracksRef.current.find((item) => item.type === type)
+
       if (!element || !track) return false
-      if (activeRef.current === type && !element.paused) return true
+
+      if (activeRef.current === type && !element.paused) {
+        setNeedsGesture(false)
+        return true
+      }
 
       const run = ++runRef.current
       const switching = activeRef.current !== null && !element.paused
+
       clearFade()
+
       if (switching && track.transition !== 'cut' && track.fadeOut > 0) {
         await fadeTo(element, 0, track.fadeOut)
       }
+
       if (run !== runRef.current) return false
 
       element.pause()
@@ -314,17 +331,29 @@ export function GiftAudioProvider({ tracks, children }: { tracks: GiftMusicItem[
       element.src = track.url
       pendingSeek.current = Math.max(0, track.startAt)
       element.volume = track.fadeIn > 0 ? 0 : clamp01(track.volume)
+
       activeRef.current = type
       setActiveType(type)
 
       try {
         await element.play()
+
         if (run !== runRef.current) return false
+
         setPlaying(true)
-        if (track.fadeIn > 0) void fadeTo(element, clamp01(track.volume), track.fadeIn)
+        setNeedsGesture(false)
+
+        if (track.fadeIn > 0) {
+          void fadeTo(element, clamp01(track.volume), track.fadeIn)
+        }
+
         return true
       } catch {
-        if (run === runRef.current) setPlaying(false)
+        if (run === runRef.current) {
+          setPlaying(false)
+          setNeedsGesture(true)
+        }
+
         return false
       }
     },
@@ -333,8 +362,14 @@ export function GiftAudioProvider({ tracks, children }: { tracks: GiftMusicItem[
 
   const startPreferred = useCallback(async (): Promise<boolean> => {
     const available = tracksRef.current
-    const preferred = available.find((track) => track.type === 'welcome') ?? available.find((track) => track.type === 'background') ?? available[0]
+
+    const preferred =
+      available.find((track) => track.type === 'welcome') ??
+      available.find((track) => track.type === 'background') ??
+      available[0]
+
     if (!preferred) return false
+
     return playType(preferred.type)
   }, [playType])
 
@@ -342,12 +377,14 @@ export function GiftAudioProvider({ tracks, children }: { tracks: GiftMusicItem[
     async (type: MusicType) => {
       const element = audioRef.current
       if (!element) return
+
       if (activeRef.current === type && !element.paused) {
         clearFade()
         element.pause()
         setPlaying(false)
         return
       }
+
       await playType(type)
     },
     [clearFade, playType],
@@ -356,9 +393,13 @@ export function GiftAudioProvider({ tracks, children }: { tracks: GiftMusicItem[
   useEffect(() => {
     const onVisibility = () => {
       const element = audioRef.current
-      if (document.visibilityState === 'hidden' && element && !element.paused) element.pause()
+      if (document.visibilityState === 'hidden' && element && !element.paused) {
+        element.pause()
+      }
     }
+
     document.addEventListener('visibilitychange', onVisibility)
+
     return () => {
       document.removeEventListener('visibilitychange', onVisibility)
       clearFade()
@@ -366,24 +407,38 @@ export function GiftAudioProvider({ tracks, children }: { tracks: GiftMusicItem[
   }, [clearFade])
 
   const value = useMemo<AudioContextValue>(
-    () => ({ tracks, activeType, playing, playType, startPreferred, toggleType, stop }),
-    [tracks, activeType, playing, playType, startPreferred, toggleType, stop],
+    () => ({
+      tracks,
+      activeType,
+      playing,
+      needsGesture,
+      playType,
+      startPreferred,
+      toggleType,
+      stop,
+    }),
+    [tracks, activeType, playing, needsGesture, playType, startPreferred, toggleType, stop],
   )
 
   return (
     <AudioContext.Provider value={value}>
       {children}
+
       <audio
         ref={audioRef}
-        preload="none"
+        preload="auto"
         onLoadedMetadata={(event) => {
           const element = event.currentTarget
           const target = pendingSeek.current
+
           if (target > 0 && Number.isFinite(element.duration)) {
             element.currentTime = Math.min(target, Math.max(0, element.duration - 1))
           }
         }}
-        onPlaying={() => setPlaying(true)}
+        onPlaying={() => {
+          setPlaying(true)
+          setNeedsGesture(false)
+        }}
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
       />
