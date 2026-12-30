@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   ChevronLeft,
+  ChevronRight,
   Music2,
   Pause,
   Play,
@@ -49,13 +50,11 @@ export function GiftFilm({
   detail,
   vars,
   onContinue,
-  onFilmComplete,
 }: {
   section: GiftSectionItem
   detail: GiftPublicDetail
   vars: GiftVars
   onContinue: () => void
-  onFilmComplete?: () => void
 }) {
   const content = section.content
   const config = section.config
@@ -123,10 +122,9 @@ export function GiftFilm({
     setProgress(0)
     setPhase('closing')
     markFilmDone()
-    onFilmComplete?.()
     if (backgroundTrack) void audio.playType('background')
     else audio.stop()
-  }, [audio, backgroundTrack, markFilmDone, onFilmComplete])
+  }, [audio, backgroundTrack, markFilmDone])
 
   const advance = useCallback(() => {
     if (index < scenes.length - 1) goToScene(index + 1)
@@ -200,7 +198,10 @@ export function GiftFilm({
     }
   }, [audio, paused, phase, preferredTrack])
 
-
+  const manualNext = useCallback(() => {
+    if (index >= scenes.length - 1) finishFilm()
+    else goToScene(index + 1)
+  }, [finishFilm, goToScene, index, scenes.length])
 
   useEffect(() => {
     if (phase !== 'playing') return
@@ -210,13 +211,15 @@ export function GiftFilm({
       if (event.code === 'Space') {
         event.preventDefault()
         togglePlayback()
+      } else if (event.key === 'ArrowRight') {
+        manualNext()
       } else if (event.key === 'ArrowLeft' && index > 0) {
         goToScene(index - 1)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [goToScene, index, phase, togglePlayback])
+  }, [goToScene, index, manualNext, phase, togglePlayback])
 
   const eyebrow = fillGiftTemplate(asString(content.eyebrow, 'A memory film'), vars)
   const title = fillGiftTemplate(asString(content.title, 'Our story in motion'), vars)
@@ -573,6 +576,14 @@ export function GiftFilm({
               className="grid size-12 place-items-center rounded-full bg-[var(--g-accent)] text-[var(--g-on-accent)] shadow-xl transition-all hover:brightness-105 active:scale-95"
             >
               {paused ? <Play className="ml-0.5 size-4.5 fill-current" aria-hidden /> : <Pause className="size-4.5 fill-current" aria-hidden />}
+            </button>
+            <button
+              type="button"
+              onClick={manualNext}
+              aria-label={index >= totalScenes - 1 ? 'Finish film' : 'Next scene'}
+              className="grid size-11 place-items-center rounded-full border border-white/25 bg-black/40 text-white/85 backdrop-blur-md transition-colors hover:border-white/60 hover:text-white"
+            >
+              <ChevronRight className="size-4.5" strokeWidth={1.8} aria-hidden />
             </button>
             <span className="ml-2 hidden text-[0.62rem] font-semibold tracking-[0.16em] whitespace-nowrap text-white/70 uppercase sm:inline">
               {String(index + 1).padStart(2, '0')}
