@@ -118,32 +118,42 @@ function MediaPicker({
   media,
   selected,
   onChange,
+  maxSelected,
 }: {
   label: string
   hint: string
   media: AdminMediaItem[]
   selected: string[] | null | undefined
   onChange: (next: string[] | null) => void
+  maxSelected?: number
 }) {
-  const useAll = !Array.isArray(selected)
-  const chosen = useAll ? media.map((item) => item.id) : selected
+  const useAll = !maxSelected && !Array.isArray(selected)
+  const chosen = Array.isArray(selected)
+    ? selected.slice(0, maxSelected ?? undefined)
+    : media.slice(0, maxSelected ?? media.length).map((item) => item.id)
 
   return (
     <div>
       <p className="field-label">{label}</p>
       <p className="field-hint mt-0 mb-2.5">{hint}</p>
-      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-muted/40 px-3.5 py-3">
-        <input
-          type="checkbox"
-          checked={useAll}
-          onChange={(event) => onChange(event.target.checked ? null : media.map((item) => item.id))}
-          className="mt-0.5 size-4 accent-[var(--primary)]"
-        />
-        <span>
-          <span className="block text-sm font-semibold text-ink">Use every {media.length === 0 ? 'file' : 'one'} added to this experience</span>
-          <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">New uploads appear here automatically.</span>
-        </span>
-      </label>
+      {maxSelected ? (
+        <p className="mb-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+          Choose up to {maxSelected} photos for this gallery. {chosen.length} selected.
+        </p>
+      ) : (
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-muted/40 px-3.5 py-3">
+          <input
+            type="checkbox"
+            checked={useAll}
+            onChange={(event) => onChange(event.target.checked ? null : media.map((item) => item.id))}
+            className="mt-0.5 size-4 accent-[var(--primary)]"
+          />
+          <span>
+            <span className="block text-sm font-semibold text-ink">Use every {media.length === 0 ? 'file' : 'one'} added to this experience</span>
+            <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">New uploads appear here automatically.</span>
+          </span>
+        </label>
+      )}
       {!useAll ? (
         media.length === 0 ? (
           <p className="mt-2.5 rounded-xl border border-dashed border-border px-4 py-4 text-xs text-muted-foreground">Nothing uploaded yet — add media in the Media tab first.</p>
@@ -157,9 +167,14 @@ function MediaPicker({
                     <input
                       type="checkbox"
                       checked={checked}
-                      onChange={(event) =>
-                        onChange(event.target.checked ? [...chosen, item.id] : chosen.filter((id) => id !== item.id))
-                      }
+                      onChange={(event) => {
+                        if (event.target.checked) {
+                          if (maxSelected && chosen.length >= maxSelected) return
+                          onChange([...chosen, item.id])
+                        } else {
+                          onChange(chosen.filter((id) => id !== item.id))
+                        }
+                      }}
                       className="size-4 shrink-0 accent-[var(--primary)]"
                     />
                     <img src={item.url} alt="" className="size-10 shrink-0 rounded-lg object-cover" loading="lazy" />
@@ -225,6 +240,7 @@ export function SectionSettingsFields({
             media={media.filter((item) => item.kind === 'image')}
             selected={config.mediaIds}
             onChange={(mediaIds) => onChange({ ...config, mediaIds })}
+            maxSelected={2}
           />
         </div>
       ) : null}

@@ -200,12 +200,12 @@ export function FilmScenesEditor({
   scenes,
   media,
   onChange,
-  onUploadImage,
+  onUploadMedia,
 }: {
   scenes: FilmScene[]
   media: AdminMediaItem[]
   onChange: (next: FilmScene[]) => void
-  onUploadImage?: (file: File) => Promise<AdminMediaItem | null>
+  onUploadMedia?: (file: File) => Promise<AdminMediaItem | null>
 }) {
   const images = media.filter((item) => item.kind === 'image')
   const videos = media.filter((item) => item.kind === 'video')
@@ -280,6 +280,8 @@ export function FilmScenesEditor({
 
   const usedUrls = new Set(scenes.map((scene) => scene.mediaUrl).filter(Boolean))
   const unusedImages = images.filter((image) => !usedUrls.has(image.url))
+  const photoSceneCount = scenes.filter((scene) => scene.mediaKind === 'image' && Boolean(scene.mediaUrl)).length
+  const photoSlotsRemaining = Math.max(0, 8 - photoSceneCount)
 
   return (
     <div className="rounded-xl border border-border bg-muted/25 p-4">
@@ -292,20 +294,27 @@ export function FilmScenesEditor({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {onUploadImage ? (
+          {onUploadMedia ? (
             <label className="btn-line min-h-8 cursor-pointer px-3 py-1.5 text-xs">
               <Plus className="size-3.5" aria-hidden />
-              Upload Film photo
+              Upload Film photo or video
               <input
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                accept="image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm"
                 className="sr-only"
                 onChange={async (event) => {
                   const input = event.currentTarget
                   const file = input.files?.[0]
                   if (!file) return
 
-                  const item = await onUploadImage(file)
+                  const isImage = file.type.startsWith('image/')
+                  if (isImage && photoSlotsRemaining <= 0) {
+                    toast.error('The film is limited to 8 photo scenes.')
+                    input.value = ''
+                    return
+                  }
+
+                  const item = await onUploadMedia(file)
 
                   if (item) {
                     onChange([...scenes, sceneForMedia(item)])
@@ -320,7 +329,7 @@ export function FilmScenesEditor({
           <button
             type="button"
             className="btn-line min-h-8 px-3 py-1.5 text-xs"
-            disabled={visualMedia.length === 0}
+            disabled={visualMedia.length === 0 || (images.length > 0 && photoSlotsRemaining <= 0 && videos.length === 0)}
             onClick={() => onChange([...scenes, sceneForMedia(images[0] ?? videos[0])])}
           >
             <Plus className="size-3.5" aria-hidden />
@@ -356,10 +365,10 @@ export function FilmScenesEditor({
             <button
               type="button"
               className="btn-line min-h-8 px-3 py-1.5 text-xs"
-              onClick={() => onChange([...scenes, ...unusedImages.map((image) => sceneForMedia(image))])}
+              onClick={() => onChange([...scenes, ...unusedImages.slice(0, photoSlotsRemaining).map((image) => sceneForMedia(image))])}
             >
               <Layers className="size-3.5" aria-hidden />
-              Add {unusedImages.length} unused photo{unusedImages.length === 1 ? '' : 's'}
+              Add {Math.min(unusedImages.length, photoSlotsRemaining)} unused photo{Math.min(unusedImages.length, photoSlotsRemaining) === 1 ? '' : 's'}
             </button>
           ) : null}
         </div>
@@ -1073,7 +1082,7 @@ export function SectionsEditor({
                         scenes={filmScenesOf(draft.content)}
                         media={mediaItems}
                         onChange={(scenes) => patchDraft({ content: { ...draft.content, scenes } })}
-                        onUploadImage={uploadImage}
+                        onUploadMedia={uploadImage}
                       />
                     ) : null}
 

@@ -9,7 +9,7 @@ import { SectionFields, SectionSettingsFields } from '@/components/studio/gifts/
 import { FilmScenesEditor } from '@/components/studio/gifts/sections-editor'
 import type { AdminMediaItem, AdminSectionItem } from '@/components/studio/gifts/types'
 import { EmptyState, SectionCard } from '@/components/studio/ui'
-import { createExperienceSectionAction, updateExperienceSectionAction } from '@/lib/actions/gifts'
+import { createExperienceSectionAction, updateExperienceSectionAction, uploadExperienceMediaAction } from '@/lib/actions/gifts'
 import { filmScenesOf, type SectionConfig, type SectionContent } from '@/lib/gift-content'
 
 export function FilmManager({
@@ -34,6 +34,42 @@ export function FilmManager({
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [filmMedia, setFilmMedia] = useState<AdminMediaItem[]>(media)
+
+  async function uploadFilmMedia(file: File): Promise<AdminMediaItem | null> {
+    const kind = file.type.startsWith('video/') ? 'video' : 'image'
+    if (kind === 'image') {
+      const photoScenes = filmScenesOf(content).filter((scene) => scene.mediaKind === 'image' && Boolean(scene.mediaUrl)).length
+      if (photoScenes >= 8) {
+        toast.error('The film is limited to 8 photo scenes.')
+        return null
+      }
+    }
+
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('kind', kind)
+
+    try {
+      const result = await uploadExperienceMediaAction(experienceId, formData)
+      if (!result.ok) {
+        toast.error(result.error)
+        return null
+      }
+      if (!result.data?.item) {
+        toast.error('The upload completed without returning a media item.')
+        return null
+      }
+      const item = result.data.item as AdminMediaItem
+      setFilmMedia((previous) => [...previous, item])
+      toast.success(`${item.originalName} uploaded.`)
+      router.refresh()
+      return item
+    } catch {
+      toast.error('The upload failed. Please try again.')
+      return null
+    }
+  }
 
   async function addFilmSection() {
     if (creating) return
@@ -105,7 +141,7 @@ export function FilmManager({
   }
 
   const scenes = filmScenesOf(content)
-  const images = media.filter((item) => item.kind === 'image')
+  const images = filmMedia.filter((item) => item.kind === 'image')
 
   return (
     <div className="space-y-5">
@@ -145,7 +181,8 @@ export function FilmManager({
       >
         <FilmScenesEditor
           scenes={scenes}
-          media={media}
+          media={filmMedia}
+          onUploadMedia={uploadFilmMedia}
           onChange={(next) => {
             setContent({ ...content, scenes: next })
             setDirty(true)
@@ -161,7 +198,7 @@ export function FilmManager({
             setConfig(next)
             setDirty(true)
           }}
-          media={media}
+          media={filmMedia}
         />
         <p className="mt-4 rounded-xl border border-border bg-muted/35 px-3.5 py-3 text-xs leading-relaxed text-muted-foreground">
           The film’s soundtrack is <strong className="text-ink">Memory film music</strong>, chosen in the Music tab. If no track is assigned there, the film stays silent while the rest of the gift keeps its welcome or background music.

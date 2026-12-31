@@ -397,7 +397,7 @@ export function GallerySection({ section, detail, vars }: SectionProps) {
   const anim = animationOf(section)
   const content = section.content
   const layout = section.config.layout === 'mosaic' || section.config.layout === 'film' ? section.config.layout : 'grid'
-  const images = useMemo(() => mediaForSection(section, detail.media, 'image'), [section, detail.media])
+  const images = useMemo(() => mediaForSection(section, detail.media, 'image').slice(0, 2), [section, detail.media])
   const [active, setActive] = useState<number | null>(null)
 
   const close = useCallback(() => setActive(null), [])
