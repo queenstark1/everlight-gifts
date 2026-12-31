@@ -400,7 +400,13 @@ export function GallerySection({ section, detail, vars }: SectionProps) {
   const images = useMemo(() => mediaForSection(section, detail.media, 'image').slice(0, 2), [section, detail.media])
   const [active, setActive] = useState<number | null>(null)
 
-  const close = useCallback(() => setActive(null), [])
+  const close = useCallback(() => {
+    if (typeof window !== 'undefined' && window.history.state?.giftGalleryViewer) {
+      window.history.back()
+      return
+    }
+    setActive(null)
+  }, [])
   const step = useCallback(
     (direction: number) => {
       setActive((current) => {
@@ -413,13 +419,27 @@ export function GallerySection({ section, detail, vars }: SectionProps) {
 
   useEffect(() => {
     if (active === null) return
+
+    window.history.pushState(
+      { ...window.history.state, giftGalleryViewer: true },
+      '',
+      window.location.href
+    )
+
+    const onPopState = () => setActive(null)
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') close()
       else if (event.key === 'ArrowRight') step(1)
       else if (event.key === 'ArrowLeft') step(-1)
     }
+
+    window.addEventListener('popstate', onPopState)
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+
+    return () => {
+      window.removeEventListener('popstate', onPopState)
+      window.removeEventListener('keydown', onKey)
+    }
   }, [active, close, step])
 
   const current = active !== null ? images[active] : null
@@ -438,7 +458,7 @@ export function GallerySection({ section, detail, vars }: SectionProps) {
                   src={item.url}
                   alt={item.caption || item.originalName || 'A shared photograph'}
                   loading="lazy"
-                  className="w-full rounded-[1.4rem] border border-[var(--g-line)] object-cover transition-transform duration-500 group-hover:scale-[1.015]"
+                  className="max-h-[75vh] w-full rounded-[1.4rem] border border-[var(--g-line)] bg-black/5 object-contain transition-transform duration-500"
                 />
                 {item.caption ? <span className="gift-display mt-2 block text-[1.05rem] italic opacity-70">{item.caption}</span> : null}
               </button>
@@ -454,7 +474,7 @@ export function GallerySection({ section, detail, vars }: SectionProps) {
                   src={item.url}
                   alt={item.caption || item.originalName || 'A shared photograph'}
                   loading="lazy"
-                  className="aspect-[4/5] w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+                  className="aspect-[4/5] w-full bg-black/5 object-contain transition-transform duration-700"
                 />
                 <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
                 {item.caption ? (
@@ -478,7 +498,7 @@ export function GallerySection({ section, detail, vars }: SectionProps) {
                     src={item.url}
                     alt={item.caption || item.originalName || 'A shared photograph'}
                     loading="lazy"
-                    className="aspect-[4/3] w-full object-cover transition-transform duration-700 group-hover:scale-[1.04]"
+                    className="aspect-[4/3] w-full bg-black/5 object-contain transition-transform duration-700"
                   />
                 </span>
                 {item.caption ? (
@@ -504,7 +524,7 @@ export function GallerySection({ section, detail, vars }: SectionProps) {
           <img
             src={current.url}
             alt={current.caption || current.originalName || 'Photograph'}
-            className="max-h-[76vh] max-w-full rounded-xl object-contain shadow-2xl"
+            className="max-h-[78dvh] max-w-[calc(100vw-2rem)] rounded-xl object-contain shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           />
           <div className="mt-5 max-w-2xl text-center text-white" onClick={(event) => event.stopPropagation()}>
